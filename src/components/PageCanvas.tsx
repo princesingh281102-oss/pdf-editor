@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PageMeta } from '../types/pdf';
+import { renderPdfPage, type ActiveRenderHandle } from '../pdf/renderer';
+
+interface PageCanvasProps {
+  pdfjsDoc: PDFDocumentProxy;
+  page: PageMeta;
+  scale: number;
+  scrollRoot: HTMLElement | null;
+  registerElement: (pageNumber: number, el: HTMLDivElement | null) => void;
+}
+
+export function PageCanvas({
+  pdfjsDoc,
+  page,
+  scale,
+  scrollRoot,
+  registerElement,
+}: PageCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
+
+  const displayWidth = Math.max(1, Math.floor(page.widthPt * scale));
+  const displayHeight = Math.max(1, Math.floor(page.heightPt * scale));
+
+  useEffect(() => {
+    registerElement(page.pageNumber, containerRef.current);
+    return () => registerElement(page.pageNumber, null);
+  }, [page.pageNumber, registerElement]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsNearViewport(entry.isIntersecting);
+        }
+      },
+      { root: scrollRoot, rootMargin: '600px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollRoot]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    if (!isNearViewport) {
+      // Release backing buffer for far-offscreen pages to keep memory bounded on large PDFs.
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+
+    let cancelled = false;
+    setRenderError(null);
+
+    const handle: ActiveRenderHandle = renderPdfPage({
+      pdfjsDoc,
+      pageNumber: page.pageNumber,
+      canvas,
+      scale,
+    });
+
+    handle.promise.catch((err) => {
+      if (cancelled) return;
+      const msg = err instanceof Error ? err.message : 'Page render failed';
+      setRenderError(msg);
+    });
+
+    return () => {
+      cancelled = true;
+      handle.cancel();
+    };
+  }, [isNearViewport, pdfjsDoc, page.pageNumber, scale]);
+
+  return (
+    <div
+      ref={containerRef}
+      data-page-number={page.pageNumber}
+      className="relative mx-auto shrink-0 overflow-hidden rounded-sm bg-white shadow-md ring-1 ring-slate-900/10"
+      style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
+    >
+      <canvas
+        ref={canvasRef}
+        className="block"
+        aria-label={`Page ${page.pageNumber}`}
+      />
+      {renderError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-red-50/90 p-4 text-center text-xs text-red-800">
+          Failed to render page {page.pageNumber}: {renderError}
+        </div>
+      )}
+    </div>
+  );
+}
