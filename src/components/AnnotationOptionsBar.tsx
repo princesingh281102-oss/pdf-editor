@@ -1,0 +1,239 @@
+import { AlertCircle, Bold, Italic, PenLine, Trash2 } from 'lucide-react';
+import {
+  TEXT_COLOR_SWATCHES,
+  TEXT_SIZE_PRESETS,
+  type EditorTool,
+  type PageAnnotation,
+  type SignatureAsset,
+  type TextFontFamily,
+  type TextStyleConfig,
+} from '../types/annotations';
+import { validateLatinText } from '../utils/latinValidation';
+
+interface AnnotationOptionsBarProps {
+  activeTool: EditorTool;
+  selectedAnnotation: PageAnnotation | null;
+  textDefaults: TextStyleConfig;
+  pendingSignature: SignatureAsset | null;
+  onUpdateTextStyle: (patch: Partial<TextStyleConfig>) => void;
+  onOpenSignatureModal: () => void;
+  onDeleteSelected: () => void;
+}
+
+export function AnnotationOptionsBar({
+  activeTool,
+  selectedAnnotation,
+  textDefaults,
+  pendingSignature,
+  onUpdateTextStyle,
+  onOpenSignatureModal,
+  onDeleteSelected,
+}: AnnotationOptionsBarProps) {
+  const showTextControls =
+    selectedAnnotation?.type === 'text' ||
+    (activeTool === 'text' && selectedAnnotation === null);
+
+  const showSignatureControls =
+    selectedAnnotation?.type === 'signature' ||
+    (activeTool === 'signature' && pendingSignature !== null);
+
+  if (!showTextControls && !showSignatureControls) {
+    return null;
+  }
+
+  if (showTextControls) {
+    const activeStyle: TextStyleConfig =
+      selectedAnnotation?.type === 'text'
+        ? {
+            fontFamily: selectedAnnotation.fontFamily,
+            fontSizePt: selectedAnnotation.fontSizePt,
+            color: selectedAnnotation.color,
+            bold: selectedAnnotation.bold,
+            italic: selectedAnnotation.italic,
+          }
+        : textDefaults;
+
+    const textValidation =
+      selectedAnnotation?.type === 'text' && selectedAnnotation.text.length > 0
+        ? validateLatinText(selectedAnnotation.text)
+        : null;
+
+    return (
+      <div className="shrink-0 border-b border-[#E2E1F4] bg-white/90 px-3 py-1.5 text-xs text-[#2B2A6F] transition-colors sm:px-6 dark:border-[#24224F] dark:bg-[#1B193D] dark:text-[#F4F4FC]">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+          {/* Font family */}
+          <select
+            aria-label="Text font"
+            value={activeStyle.fontFamily}
+            onChange={(e) =>
+              onUpdateTextStyle({ fontFamily: e.target.value as TextFontFamily })
+            }
+            className="rounded-lg border border-[#D4D3EC] bg-white px-2.5 py-3 text-xs font-semibold leading-5 text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
+          >
+            <option value="Helvetica">Helvetica</option>
+            <option value="Times">Times</option>
+            <option value="Courier">Courier</option>
+          </select>
+
+          {/* Font size */}
+          <select
+            aria-label="Text size"
+            value={String(activeStyle.fontSizePt)}
+            onChange={(e) =>
+              onUpdateTextStyle({ fontSizePt: Number(e.target.value) })
+            }
+            className="rounded-lg border border-[#D4D3EC] bg-white px-2 py-3 text-xs font-semibold leading-5 text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
+          >
+            {!TEXT_SIZE_PRESETS.includes(activeStyle.fontSizePt) && (
+              <option value={String(activeStyle.fontSizePt)}>
+                {activeStyle.fontSizePt}pt
+              </option>
+            )}
+            {TEXT_SIZE_PRESETS.map((sz) => (
+              <option key={sz} value={String(sz)}>
+                {sz}pt
+              </option>
+            ))}
+          </select>
+
+          {/* Bold & Italic */}
+          <button
+            type="button"
+            onClick={() => onUpdateTextStyle({ bold: !activeStyle.bold })}
+            aria-label="Bold"
+            aria-pressed={activeStyle.bold}
+            title="Bold"
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
+              activeStyle.bold
+                ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
+                : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
+            }`}
+          >
+            <Bold className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onUpdateTextStyle({ italic: !activeStyle.italic })}
+            aria-label="Italic"
+            aria-pressed={activeStyle.italic}
+            title="Italic"
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
+              activeStyle.italic
+                ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
+                : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
+            }`}
+          >
+            <Italic className="h-4 w-4" />
+          </button>
+
+          {/* Color swatches */}
+          <div className="flex items-center gap-1.5 px-1" role="group" aria-label="Text color">
+            {TEXT_COLOR_SWATCHES.map((swatch) => {
+              const selected =
+                activeStyle.color.toLowerCase() === swatch.toLowerCase();
+              return (
+                <button
+                  key={swatch}
+                  type="button"
+                  onClick={() => onUpdateTextStyle({ color: swatch })}
+                  aria-label={`Color ${swatch}`}
+                  aria-pressed={selected}
+                  className={`h-7 w-7 rounded-full border-2 transition-transform ${
+                    selected
+                      ? 'scale-110 border-[#FFC233]'
+                      : 'border-[#D4D3EC] dark:border-[#4B498A]'
+                  }`}
+                  style={{ backgroundColor: swatch }}
+                />
+              );
+            })}
+
+            <label
+              title="Custom text color"
+              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-[#D4D3EC] bg-white px-1.5 dark:border-[#343269] dark:bg-[#14132E]"
+            >
+              <input
+                type="color"
+                aria-label="Custom text color"
+                value={activeStyle.color}
+                onChange={(e) => onUpdateTextStyle({ color: e.target.value })}
+                className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+              />
+            </label>
+          </div>
+
+          {selectedAnnotation?.type === 'text' ? (
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              aria-label="Delete selected text"
+              className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-3 text-xs font-semibold text-[#912018] hover:bg-[#FEE4E2] dark:border-[#F97066]/40 dark:bg-[#2C1628] dark:text-[#FDA29B]"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Delete</span>
+            </button>
+          ) : (
+            <span className="ml-auto text-xs text-[#6B6A94] dark:text-[#C8C7E8]">
+              Click on a page to type
+            </span>
+          )}
+        </div>
+
+        {textValidation && !textValidation.valid && textValidation.message && (
+          <div
+            role="alert"
+            className="mt-1.5 flex items-center gap-2 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-2.5 py-1.5 text-xs text-[#7A271A] dark:border-[#F97066]/40 dark:bg-[#2C1628] dark:text-[#FDA29B]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{textValidation.message}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E2E1F4] bg-white/90 px-3 py-1.5 text-xs text-[#2B2A6F] transition-colors sm:px-6 dark:border-[#24224F] dark:bg-[#1B193D] dark:text-[#F4F4FC]">
+      {selectedAnnotation?.type === 'signature' ? (
+        <>
+          <span className="font-medium">
+            Drag to move or use corner handles to resize signature
+          </span>
+          <button
+            type="button"
+            onClick={onDeleteSelected}
+            aria-label="Delete selected signature"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-3 text-xs font-semibold text-[#912018] hover:bg-[#FEE4E2] dark:border-[#F97066]/40 dark:bg-[#2C1628] dark:text-[#FDA29B]"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>Delete</span>
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-2.5">
+            {pendingSignature && (
+              <div className="flex h-8 w-20 items-center justify-center rounded border border-[#D4D3EC] bg-white p-1">
+                <img
+                  src={pendingSignature.imageDataUrl}
+                  alt="Signature ready to place"
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            )}
+            <span className="font-medium">Click on any page to place signature</span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSignatureModal}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#D4D3EC] bg-white px-3 text-xs font-semibold text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white"
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            <span>Change signature</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

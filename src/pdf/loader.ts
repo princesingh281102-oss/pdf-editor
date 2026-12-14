@@ -81,10 +81,16 @@ export async function loadPdfFile(file: File): Promise<LoadPdfResult> {
 
   // Pass a copy (.slice()) because PDF.js may transfer the buffer to its worker.
   // Keeping originalBytes untouched guarantees unedited downloads return exact original bytes.
+  const standardFontDataUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${import.meta.env.BASE_URL}standard_fonts/`
+      : undefined;
+
   const loadingTask = pdfjsLib.getDocument({
     data: originalBytes.slice(),
     useSystemFonts: false,
     useWasm: false,
+    standardFontDataUrl,
   });
 
   let pdfjsDoc;

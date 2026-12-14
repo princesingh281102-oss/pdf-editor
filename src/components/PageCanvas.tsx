@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { PageMeta } from '../types/pdf';
+import type {
+  EditorTool,
+  PageAnnotation,
+  SignatureAsset,
+  TextStyleConfig,
+} from '../types/annotations';
 import { renderPdfPage, type ActiveRenderHandle } from '../pdf/renderer';
+import { AnnotationLayer } from './AnnotationLayer';
 
 interface PageCanvasProps {
   pdfjsDoc: PDFDocumentProxy;
@@ -9,6 +16,19 @@ interface PageCanvasProps {
   scale: number;
   scrollRoot: HTMLElement | null;
   registerElement: (pageNumber: number, el: HTMLDivElement | null) => void;
+  allAnnotations: PageAnnotation[];
+  activeTool: EditorTool;
+  selectedId: string | null;
+  editingTextId: string | null;
+  textDefaults: TextStyleConfig;
+  pendingSignature: SignatureAsset | null;
+  onSelectAnnotation: (id: string | null) => void;
+  onStartEditingText: (id: string | null) => void;
+  onAddAnnotation: (ann: PageAnnotation, nextTool?: EditorTool) => void;
+  onSetTool: (tool: EditorTool) => void;
+  onPreviewAnnotations: (next: PageAnnotation[]) => void;
+  onCommitSnapshot: (before: PageAnnotation[], after: PageAnnotation[]) => void;
+  onDeleteAnnotation: (id: string) => void;
 }
 
 export function PageCanvas({
@@ -17,6 +37,19 @@ export function PageCanvas({
   scale,
   scrollRoot,
   registerElement,
+  allAnnotations,
+  activeTool,
+  selectedId,
+  editingTextId,
+  textDefaults,
+  pendingSignature,
+  onSelectAnnotation,
+  onStartEditingText,
+  onAddAnnotation,
+  onSetTool,
+  onPreviewAnnotations,
+  onCommitSnapshot,
+  onDeleteAnnotation,
 }: PageCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -25,6 +58,11 @@ export function PageCanvas({
 
   const displayWidth = Math.max(1, Math.floor(page.widthPt * scale));
   const displayHeight = Math.max(1, Math.floor(page.heightPt * scale));
+
+  const pageAnnotations = useMemo(
+    () => allAnnotations.filter((a) => a.pageNumber === page.pageNumber),
+    [allAnnotations, page.pageNumber]
+  );
 
   useEffect(() => {
     registerElement(page.pageNumber, containerRef.current);
@@ -93,8 +131,28 @@ export function PageCanvas({
         className="block"
         aria-label={`Page ${page.pageNumber}`}
       />
+      <AnnotationLayer
+        page={page}
+        scale={scale}
+        displayWidth={displayWidth}
+        displayHeight={displayHeight}
+        annotations={pageAnnotations}
+        allAnnotations={allAnnotations}
+        activeTool={activeTool}
+        selectedId={selectedId}
+        editingTextId={editingTextId}
+        textDefaults={textDefaults}
+        pendingSignature={pendingSignature}
+        onSelectAnnotation={onSelectAnnotation}
+        onStartEditingText={onStartEditingText}
+        onAddAnnotation={onAddAnnotation}
+        onSetTool={onSetTool}
+        onPreviewAnnotations={onPreviewAnnotations}
+        onCommitSnapshot={onCommitSnapshot}
+        onDeleteAnnotation={onDeleteAnnotation}
+      />
       {renderError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-50/90 p-4 text-center text-xs text-red-800">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-red-50/90 p-4 text-center text-xs text-red-800">
           Failed to render page {page.pageNumber}: {renderError}
         </div>
       )}

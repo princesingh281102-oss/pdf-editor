@@ -1,10 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 function productionCspPlugin(): Plugin {
   // Strict CSP injected only in production builds so Vite HMR dev server still works.
-  // connect-src 'self' permits local PDF.js assets/worker fetches while blocking external origins.
+  // connect-src 'self' permits local PDF.js assets/worker/font fetches while blocking external origins.
   const cspDirectives = [
     "default-src 'none'",
     "script-src 'self'",
@@ -36,8 +39,50 @@ function productionCspPlugin(): Plugin {
   };
 }
 
+function localPdfStandardFontsPlugin(): Plugin {
+  const rootDir = path.dirname(fileURLToPath(import.meta.url));
+  const fontsDir = path.join(rootDir, 'node_modules', 'pdfjs-dist', 'standard_fonts');
+
+  return {
+    name: 'local-pdf-standard-fonts',
+    configureServer(server) {
+      server.middlewares.use('/standard_fonts', (req, res, next) => {
+        const cleanName = path.basename((req.url ?? '').split('?')[0]);
+        if (!cleanName || cleanName === 'standard_fonts') {
+          next();
+          return;
+        }
+        const filePath = path.join(fontsDir, cleanName);
+        if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'application/octet-stream');
+        fs.createReadStream(filePath).pipe(res);
+      });
+    },
+    generateBundle() {
+      if (!fs.existsSync(fontsDir)) return;
+      for (const entry of fs.readdirSync(fontsDir)) {
+        if (!/\.(pfb|ttf)$/i.test(entry)) continue;
+        const filePath = path.join(fontsDir, entry);
+        this.emitFile({
+          type: 'asset',
+          fileName: `standard_fonts/${entry}`,
+          source: fs.readFileSync(filePath),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), productionCspPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    productionCspPlugin(),
+    localPdfStandardFontsPlugin(),
+  ],
   build: {
     target: 'es2022',
   },

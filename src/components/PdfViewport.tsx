@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type {
+  EditorTool,
+  PageAnnotation,
+  SignatureAsset,
+  TextStyleConfig,
+} from '../types/annotations';
 import type { PageMeta, ZoomMode } from '../types/pdf';
 import { PageCanvas } from './PageCanvas';
 
@@ -12,6 +18,19 @@ interface PdfViewportProps {
   scrollToPageRequest: { pageNumber: number; seq: number } | null;
   onActivePageChange: (pageNumber: number) => void;
   onEffectiveScaleChange: (scale: number) => void;
+  annotations: PageAnnotation[];
+  activeTool: EditorTool;
+  selectedId: string | null;
+  editingTextId: string | null;
+  textDefaults: TextStyleConfig;
+  pendingSignature: SignatureAsset | null;
+  onSelectAnnotation: (id: string | null) => void;
+  onStartEditingText: (id: string | null) => void;
+  onAddAnnotation: (ann: PageAnnotation, nextTool?: EditorTool) => void;
+  onSetTool: (tool: EditorTool) => void;
+  onPreviewAnnotations: (next: PageAnnotation[]) => void;
+  onCommitSnapshot: (before: PageAnnotation[], after: PageAnnotation[]) => void;
+  onDeleteAnnotation: (id: string) => void;
 }
 
 function clampScale(value: number): number {
@@ -27,6 +46,19 @@ export function PdfViewport({
   scrollToPageRequest,
   onActivePageChange,
   onEffectiveScaleChange,
+  annotations,
+  activeTool,
+  selectedId,
+  editingTextId,
+  textDefaults,
+  pendingSignature,
+  onSelectAnnotation,
+  onStartEditingText,
+  onAddAnnotation,
+  onSetTool,
+  onPreviewAnnotations,
+  onCommitSnapshot,
+  onDeleteAnnotation,
 }: PdfViewportProps) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
@@ -144,7 +176,7 @@ export function PdfViewport({
   return (
     <main
       ref={setScrollRoot}
-      className="relative flex-1 overflow-auto bg-[#F4F4FC] px-3 pt-4 pb-20 transition-colors sm:px-8 sm:pt-6 sm:pb-24 dark:bg-[#14132E]"
+      className="relative flex-1 overflow-auto bg-[#F4F4FC] px-3 pt-4 pb-36 transition-colors sm:px-8 sm:pt-6 sm:pb-24 dark:bg-[#14132E]"
       aria-label="PDF document pages"
     >
       <div className="flex min-w-fit flex-col items-center gap-4 sm:gap-6">
@@ -156,6 +188,19 @@ export function PdfViewport({
             scale={getScaleForPage(page)}
             scrollRoot={scrollRoot}
             registerElement={registerElement}
+            allAnnotations={annotations}
+            activeTool={activeTool}
+            selectedId={selectedId}
+            editingTextId={editingTextId}
+            textDefaults={textDefaults}
+            pendingSignature={pendingSignature}
+            onSelectAnnotation={onSelectAnnotation}
+            onStartEditingText={onStartEditingText}
+            onAddAnnotation={onAddAnnotation}
+            onSetTool={onSetTool}
+            onPreviewAnnotations={onPreviewAnnotations}
+            onCommitSnapshot={onCommitSnapshot}
+            onDeleteAnnotation={onDeleteAnnotation}
           />
         ))}
       </div>

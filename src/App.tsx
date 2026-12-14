@@ -1,13 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { AnnotationOptionsBar } from './components/AnnotationOptionsBar';
 import { DropZone } from './components/DropZone';
+import { EditorToolbar } from './components/EditorToolbar';
 import { HeaderBar } from './components/HeaderBar';
 import { PdfViewport } from './components/PdfViewport';
+import { SignatureModal } from './components/SignatureModal';
 import { StatusBanner } from './components/StatusBanner';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
 import { ZoomFloatingBar } from './components/ZoomFloatingBar';
-import { exportPdfBytes } from './pdf/exporter';
+import { exportPdfBytes, hasEffectiveAnnotations } from './pdf/exporter';
 import { loadPdfFile } from './pdf/loader';
+import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
+import {
+  DEFAULT_TEXT_STYLE,
+  type EditorTool,
+  type PageAnnotation,
+  type SignatureAsset,
+  type TextStyleConfig,
+} from './types/annotations';
 import { PdfAppError, type LoadedPdfDocument, type ZoomMode } from './types/pdf';
 import { buildOutputFileName, triggerPdfDownload } from './utils/fileHelpers';
 
@@ -40,6 +51,38 @@ export function App() {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const isSidebarOpen = isDesktop ? true : isMobileDrawerOpen;
 
+  const {
+    present: annotations,
+    canUndo,
+    canRedo,
+    commit: commitAnnotations,
+    replacePresent: replaceAnnotations,
+    commitFromSnapshot,
+    undo,
+    redo,
+    reset: resetHistory,
+  } = useHistory<PageAnnotation[]>([]);
+
+  const [activeTool, setActiveTool] = useState<EditorTool>('select');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [textDefaults, setTextDefaults] = useState<TextStyleConfig>(DEFAULT_TEXT_STYLE);
+  const [pendingSignature, setPendingSignature] = useState<SignatureAsset | null>(null);
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+
+  const selectedAnnotation = useMemo(
+    () => annotations.find((a) => a.id === selectedId) ?? null,
+    [annotations, selectedId]
+  );
+
+  // Clear selection if undo/redo removes the selected item
+  useEffect(() => {
+    if (selectedId && !annotations.some((a) => a.id === selectedId)) {
+      setSelectedId(null);
+      setEditingTextId(null);
+    }
+  }, [annotations, selectedId]);
+
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
     const onChange = (e: MediaQueryListEvent) => {
@@ -69,6 +112,69 @@ export function App() {
     };
   }, []);
 
+  const handleDeleteAnnotation = useCallback(
+    (id: string) => {
+      commitAnnotations((prev) => prev.filter((item) => item.id !== id));
+      if (selectedId === id) {
+        setSelectedId(null);
+        setEditingTextId(null);
+      }
+    },
+    [commitAnnotations, selectedId]
+  );
+
+  // Keyboard shortcuts: Undo/Redo, Delete, Escape
+  useEffect(() => {
+    if (!doc) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement;
+
+      if (e.key === 'Escape') {
+        if (isSignatureModalOpen) {
+          setIsSignatureModalOpen(false);
+          return;
+        }
+        if (!isTextInput) {
+          setSelectedId(null);
+          setActiveTool('select');
+        }
+        return;
+      }
+
+      if (isTextInput) return;
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+        return;
+      }
+
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        e.preventDefault();
+        handleDeleteAnnotation(selectedId);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [doc, isSignatureModalOpen, selectedId, undo, redo, handleDeleteAnnotation]);
+
   const handleOpenFile = useCallback(
     async (file: File) => {
       setIsLoading(true);
@@ -91,6 +197,11 @@ export function App() {
         setCustomScale(1);
         setScrollToPageRequest(null);
 
+        resetHistory([]);
+        setActiveTool('select');
+        setSelectedId(null);
+        setEditingTextId(null);
+
         if (result.warnings.length > 0) {
           setWarningMessage(result.warnings.map((w) => w.message).join(' '));
         }
@@ -111,7 +222,7 @@ export function App() {
         setIsLoading(false);
       }
     },
-    [isDesktop]
+    [isDesktop, resetHistory]
   );
 
   const handleZoomChange = useCallback((mode: ZoomMode, scale?: number) => {
@@ -147,13 +258,60 @@ export function App() {
     setScrollToPageRequest({ pageNumber, seq: scrollSeqRef.current });
   }, []);
 
+  const handleSelectTool = useCallback(
+    (tool: EditorTool) => {
+      setEditingTextId(null);
+      if (tool === 'signature') {
+        setSelectedId(null);
+        if (!pendingSignature || activeTool === 'signature') {
+          setIsSignatureModalOpen(true);
+        }
+        setActiveTool('signature');
+        return;
+      }
+      if (tool === 'text') {
+        setSelectedId(null);
+      }
+      setActiveTool(tool);
+    },
+    [activeTool, pendingSignature]
+  );
+
+  const handleAddAnnotation = useCallback(
+    (ann: PageAnnotation, nextTool?: EditorTool) => {
+      commitAnnotations((prev) => [...prev, ann]);
+      setSelectedId(ann.id);
+      if (nextTool) {
+        setActiveTool(nextTool);
+      }
+    },
+    [commitAnnotations]
+  );
+
+  const handleUpdateTextStyle = useCallback(
+    (patch: Partial<TextStyleConfig>) => {
+      setTextDefaults((prev) => ({ ...prev, ...patch }));
+      if (selectedAnnotation?.type === 'text') {
+        commitAnnotations((prev) =>
+          prev.map((item) =>
+            item.id === selectedAnnotation.id && item.type === 'text'
+              ? { ...item, ...patch }
+              : item
+          )
+        );
+      }
+    },
+    [selectedAnnotation, commitAnnotations]
+  );
+
   const handleDownload = useCallback(async () => {
     if (!doc) return;
     setIsExporting(true);
     setBannerError(null);
     try {
-      const bytes = await exportPdfBytes(doc);
-      const outputName = buildOutputFileName(doc.fileName, doc.hasEdits);
+      const bytes = await exportPdfBytes(doc, annotations);
+      const hasEdits = doc.hasEdits || hasEffectiveAnnotations(annotations);
+      const outputName = buildOutputFileName(doc.fileName, hasEdits);
       triggerPdfDownload(bytes, outputName);
     } catch (err) {
       const message =
@@ -162,7 +320,7 @@ export function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [doc]);
+  }, [doc, annotations]);
 
   const handleEditorDragOver = (e: DragEvent<HTMLDivElement>) => {
     if (!e.dataTransfer.types.includes('Files')) return;
@@ -225,6 +383,18 @@ export function App() {
         onDownload={() => void handleDownload()}
       />
 
+      <AnnotationOptionsBar
+        activeTool={activeTool}
+        selectedAnnotation={selectedAnnotation}
+        textDefaults={textDefaults}
+        pendingSignature={pendingSignature}
+        onUpdateTextStyle={handleUpdateTextStyle}
+        onOpenSignatureModal={() => setIsSignatureModalOpen(true)}
+        onDeleteSelected={() => {
+          if (selectedId) handleDeleteAnnotation(selectedId);
+        }}
+      />
+
       {bannerError && (
         <StatusBanner
           variant="error"
@@ -261,6 +431,28 @@ export function App() {
           scrollToPageRequest={scrollToPageRequest}
           onActivePageChange={setCurrentPage}
           onEffectiveScaleChange={setEffectiveScale}
+          annotations={annotations}
+          activeTool={activeTool}
+          selectedId={selectedId}
+          editingTextId={editingTextId}
+          textDefaults={textDefaults}
+          pendingSignature={pendingSignature}
+          onSelectAnnotation={setSelectedId}
+          onStartEditingText={setEditingTextId}
+          onAddAnnotation={handleAddAnnotation}
+          onSetTool={setActiveTool}
+          onPreviewAnnotations={replaceAnnotations}
+          onCommitSnapshot={commitFromSnapshot}
+          onDeleteAnnotation={handleDeleteAnnotation}
+        />
+
+        <EditorToolbar
+          activeTool={activeTool}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onSelectTool={handleSelectTool}
+          onUndo={undo}
+          onRedo={redo}
         />
 
         <ZoomFloatingBar
@@ -270,6 +462,21 @@ export function App() {
           onStepZoom={handleStepZoom}
         />
       </div>
+
+      <SignatureModal
+        isOpen={isSignatureModalOpen}
+        onClose={() => {
+          setIsSignatureModalOpen(false);
+          if (!pendingSignature && activeTool === 'signature') {
+            setActiveTool('select');
+          }
+        }}
+        onConfirm={(asset) => {
+          setPendingSignature(asset);
+          setIsSignatureModalOpen(false);
+          setActiveTool('signature');
+        }}
+      />
 
       {isDraggingOverEditor && (
         <div

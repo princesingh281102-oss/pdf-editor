@@ -40,7 +40,7 @@ export function ZoomFloatingBar({
     <div
       role="group"
       aria-label="Zoom controls"
-      className="absolute right-3 bottom-3 z-20 inline-flex items-center rounded-xl border border-[#DCDCF0] bg-white text-[#2B2A6F] shadow-[0_8px_24px_rgba(20,19,46,0.16)] sm:right-5 sm:bottom-5 dark:border-[#343269] dark:text-[#14132E] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
+      className="absolute right-3 bottom-[76px] z-20 inline-flex items-center rounded-xl border border-[#DCDCF0] bg-white text-[#2B2A6F] shadow-[0_8px_24px_rgba(20,19,46,0.16)] sm:right-5 sm:bottom-5 dark:border-[#343269] dark:text-[#14132E] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
     >
       <button
         type="button"
