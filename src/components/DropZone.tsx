@@ -1,9 +1,13 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { AlertCircle, FileUp, Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2 } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
+import type { ThemeMode } from '../utils/theme';
 
 interface DropZoneProps {
   isLoading: boolean;
   error: string | null;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onFileSelected: (file: File) => void;
   onDismissError: () => void;
 }
@@ -27,6 +31,8 @@ function getNextStepHint(errorMessage: string): string {
 export function DropZone({
   isLoading,
   error,
+  theme,
+  onToggleTheme,
   onFileSelected,
   onDismissError,
 }: DropZoneProps) {
@@ -66,53 +72,56 @@ export function DropZone({
 
   return (
     <div
-      className="flex min-h-full flex-col bg-[#E9ECEF] text-[#17212B]"
+      className="flex min-h-full flex-col bg-[#F4F4FC] text-[#14132E] transition-colors dark:bg-[#14132E] dark:text-[#F4F4FC]"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Slim header */}
-      <header className="shrink-0 border-b border-[#D2D8DE] bg-[#E9ECEF]">
-        <div className="mx-auto flex h-12 max-w-5xl items-center px-4 sm:px-6">
-          <span className="text-sm font-semibold tracking-tight text-[#17212B]">
-            LocalPDF
+      {/* Header */}
+      <header className="shrink-0">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
+          <span className="text-lg font-extrabold tracking-tight text-[#2B2A6F] dark:text-white">
+            KagazPDF
           </span>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
       </header>
 
       {/* Main landing area */}
       <main className="flex flex-1 items-center">
-        <div className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-8">
-          <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-2 md:gap-12">
-            {/* Left column: headline & honest Phase 1 scope */}
+        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-8 sm:py-10">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2 md:gap-12">
+            {/* Left column */}
             <div>
-              {/* Phase 2 headline once editing works: "Edit PDFs without uploading them" */}
-              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-[#17212B] sm:text-4xl">
-                View PDFs without uploading them
+              <h1 className="text-[2rem] leading-[1.08] font-extrabold tracking-tight text-[#2B2A6F] sm:text-5xl dark:text-white">
+                Your PDF stays
+                <br />
+                with you.
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#17212B]/80 sm:mt-3 sm:text-base">
-                Open, zoom, and browse multi-page PDFs directly in your browser, or
-                download an untouched copy.
+              <p className="mt-3 text-sm leading-relaxed text-[#4C4B76] sm:mt-5 sm:text-base dark:text-[#C8C7E8]">
+                View and download right in your browser.
+                <br />
+                Free, no sign-up.
               </p>
 
               {error && (
                 <div
                   role="alert"
-                  className="mt-4 flex items-start gap-2.5 rounded-[4px] border border-[#B42318]/40 bg-[#FFFFFF] p-3 text-xs leading-relaxed text-[#17212B] sm:text-sm"
+                  className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#B42318]/40 bg-white p-3.5 text-xs leading-relaxed text-[#14132E] sm:text-sm dark:border-[#F97066]/45 dark:bg-[#1E1C42] dark:text-[#F4F4FC]"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B42318]" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B42318] dark:text-[#FDA29B]" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#912018]">
+                    <p className="font-semibold text-[#912018] dark:text-[#FDA29B]">
                       What happened: {error}
                     </p>
-                    <p className="mt-1 text-[#17212B]/80">
+                    <p className="mt-1 text-[#4C4B76] dark:text-[#D5D4F0]">
                       Next step: {getNextStepHint(error)}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onDismissError}
-                    className="shrink-0 rounded-[4px] px-2 py-1 text-xs font-medium text-[#17212B]/70 hover:bg-[#E9ECEF] hover:text-[#17212B]"
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2.5 text-xs font-semibold text-[#2B2A6F] hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-[#FFC233] dark:hover:bg-[#14132E] dark:focus-visible:outline-[#FFC233]"
                   >
                     Dismiss
                   </button>
@@ -120,45 +129,32 @@ export function DropZone({
               )}
             </div>
 
-            {/* Right column: sheet of paper on a desk */}
-            <div className="relative rounded-[2px] border border-[#C6CED6] bg-[#FFFFFF] p-3 sm:p-4">
-              {/* Crisp folded paper corner */}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="pointer-events-none absolute -top-px -right-px h-6 w-6"
-              >
-                <polygon points="0,0 24,0 24,24" fill="#E9ECEF" />
-                <polygon
-                  points="0,0 0,24 24,24"
-                  fill="#F3F5F7"
-                  stroke="#C6CED6"
-                  strokeWidth="1"
-                />
-              </svg>
-
+            {/* Right column: paper card with tilted yellow sheet behind it */}
+            <div className="relative mx-auto w-full max-w-[350px] py-2 sm:max-w-[380px]">
               <div
-                className={`flex flex-col items-center justify-center rounded-[2px] border border-dashed px-5 py-6 text-center transition-colors sm:px-8 sm:py-10 ${
-                  isDragging
-                    ? 'border-[#0B6E4F] bg-[#0B6E4F]/5'
-                    : 'border-[#CBD3DA] bg-[#FFFFFF]'
-                }`}
-              >
-                <div className="mb-3 text-[#0B6E4F]">
-                  {isLoading ? (
-                    <Loader2 className="h-7 w-7 animate-spin" />
-                  ) : (
-                    <FileUp className="h-7 w-7" />
-                  )}
-                </div>
+                aria-hidden="true"
+                className="absolute inset-x-1 inset-y-2 translate-x-1 translate-y-1 rotate-[4.5deg] rounded-[22px] bg-[#FFC233]"
+              />
 
-                <p className="text-sm font-medium text-[#17212B] sm:text-base">
-                  {isLoading
-                    ? 'Opening PDF...'
-                    : isDragging
-                      ? 'Drop your PDF to open it'
-                      : 'Drop a PDF on this sheet'}
-                </p>
+              <div className="relative rounded-[20px] bg-white p-5 shadow-[0_14px_34px_rgba(43,42,111,0.08)] sm:p-6 dark:border dark:border-[#35336D] dark:bg-[#1E1C42] dark:shadow-[0_14px_34px_rgba(0,0,0,0.4)]">
+                <div
+                  className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-7 text-center transition-colors sm:py-14 ${
+                    isDragging
+                      ? 'border-[#2B2A6F] bg-[#2B2A6F]/5 dark:border-[#FFC233] dark:bg-[#FFC233]/10'
+                      : 'border-[#C7C6E6] dark:border-[#4B498A]'
+                  }`}
+                >
+                  <p className="text-lg font-bold text-[#2B2A6F] sm:text-xl dark:text-white">
+                    {isLoading
+                      ? 'Opening PDF...'
+                      : isDragging
+                        ? 'Drop your PDF to open it'
+                        : 'Drop your PDF here'}
+                  </p>
+                  <p className="mt-1.5 text-xs text-[#6B6A94] sm:text-sm dark:text-[#B9B8DF]">
+                    or pick one from your device
+                  </p>
+                </div>
 
                 <input
                   ref={inputRef}
@@ -174,13 +170,14 @@ export function DropZone({
                   type="button"
                   disabled={isLoading}
                   onClick={() => inputRef.current?.click()}
-                  className="mt-4 inline-flex min-h-11 items-center justify-center rounded-[4px] bg-[#0B6E4F] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#09583F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2B2A6F] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#22215B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:cursor-not-allowed disabled:opacity-60 sm:mt-5 dark:bg-[#FFC233] dark:text-[#14132E] dark:hover:bg-[#FFD05C] dark:focus-visible:outline-[#FFC233]"
                 >
-                  {isLoading ? 'Loading...' : 'Open PDF'}
+                  {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{isLoading ? 'Loading...' : 'Open PDF'}</span>
                 </button>
 
-                <p className="mt-3 text-xs text-[#17212B]/70">
-                  Files stay on your device and are never uploaded.
+                <p className="mt-3.5 text-center text-xs text-[#6B6A94] sm:mt-4 dark:text-[#B9B8DF]">
+                  Files never leave your device
                 </p>
               </div>
             </div>

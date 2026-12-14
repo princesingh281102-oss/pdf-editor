@@ -144,7 +144,7 @@ export function PdfViewport({
   return (
     <main
       ref={setScrollRoot}
-      className="relative flex-1 overflow-auto bg-slate-200/80 px-3 py-4 sm:px-6 sm:py-6"
+      className="relative flex-1 overflow-auto bg-[#F4F4FC] px-3 pt-4 pb-20 transition-colors sm:px-8 sm:pt-6 sm:pb-24 dark:bg-[#14132E]"
       aria-label="PDF document pages"
     >
       <div className="flex min-w-fit flex-col items-center gap-4 sm:gap-6">

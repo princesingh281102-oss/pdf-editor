@@ -22,7 +22,7 @@ interface ThumbnailCardProps {
   onClick: () => void;
 }
 
-const THUMBNAIL_WIDTH_PX = 128;
+const THUMBNAIL_WIDTH_PX = 96;
 
 function ThumbnailCard({
   pdfjsDoc,
@@ -90,32 +90,31 @@ function ThumbnailCard({
       ref={cardRef}
       type="button"
       onClick={onClick}
+      aria-label={`Go to page ${page.pageNumber}`}
       aria-current={isActive ? 'page' : undefined}
-      className={`group flex w-full flex-col items-center gap-1.5 rounded-xl p-2 text-center transition focus-visible:outline-2 focus-visible:outline-blue-600 ${
-        isActive ? 'bg-blue-50' : 'hover:bg-slate-100'
-      }`}
+      className="group flex min-h-11 w-full flex-col items-center rounded-xl p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233]"
     >
       <div
-        className={`relative overflow-hidden rounded-md bg-white shadow-sm ring-2 transition ${
+        className={`relative overflow-hidden rounded-lg bg-white p-1 pb-5 transition ${
           isActive
-            ? 'ring-blue-600'
-            : 'ring-slate-200 group-hover:ring-slate-300'
+            ? 'ring-2 ring-[#FFC233] shadow-sm'
+            : 'opacity-70 ring-1 ring-[#D4D3EC] group-hover:opacity-100 dark:opacity-65 dark:ring-transparent dark:group-hover:opacity-100'
         }`}
-        style={{ width: `${THUMBNAIL_WIDTH_PX}px`, height: `${thumbHeight}px` }}
       >
-        <canvas
-          ref={canvasRef}
-          className="block h-full w-full"
-          aria-hidden="true"
-        />
+        <div
+          className="overflow-hidden rounded-[4px] bg-white"
+          style={{ width: `${THUMBNAIL_WIDTH_PX}px`, height: `${thumbHeight}px` }}
+        >
+          <canvas
+            ref={canvasRef}
+            className="block h-full w-full"
+            aria-hidden="true"
+          />
+        </div>
+        <span className="absolute right-0 bottom-1 left-0 text-center text-[11px] font-semibold text-[#2B2A6F]">
+          {page.pageNumber}
+        </span>
       </div>
-      <span
-        className={`text-xs font-medium ${
-          isActive ? 'text-blue-700' : 'text-slate-600'
-        }`}
-      >
-        {page.pageNumber}
-      </span>
     </button>
   );
 }
@@ -136,7 +135,7 @@ export function ThumbnailSidebar({
   const listContent = (
     <div
       ref={setScrollRoot}
-      className="flex-1 space-y-2 overflow-y-auto px-2.5 py-3"
+      className="flex-1 space-y-3 overflow-y-auto px-3 py-4"
     >
       {pages.map((page) => (
         <ThumbnailCard
@@ -160,13 +159,8 @@ export function ThumbnailSidebar({
     return (
       <aside
         aria-label="Page thumbnails"
-        className="flex w-44 shrink-0 flex-col border-r border-slate-200 bg-slate-50/80 lg:w-48"
+        className="flex w-36 shrink-0 flex-col bg-[#F4F4FC] transition-colors lg:w-40 dark:bg-[#14132E]"
       >
-        <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-200 px-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Pages ({pages.length})
-          </span>
-        </div>
         {listContent}
       </aside>
     );
@@ -180,22 +174,22 @@ export function ThumbnailSidebar({
       aria-label="Page thumbnails"
     >
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#14132E]/55 backdrop-blur-[1px]"
         onClick={onCloseMobile}
         aria-hidden="true"
       />
-      <aside className="relative z-10 flex h-full w-56 max-w-[80vw] flex-col bg-white shadow-xl">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 px-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+      <aside className="relative z-10 flex h-full w-52 max-w-[80vw] flex-col border-r border-[#E2E1F4] bg-[#F4F4FC] shadow-xl dark:border-[#24224F] dark:bg-[#14132E]">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#E2E1F4] px-3 dark:border-[#24224F]">
+          <span className="text-xs font-bold tracking-wide text-[#2B2A6F] uppercase dark:text-white">
             Pages ({pages.length})
           </span>
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close thumbnails"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#2B2A6F] hover:bg-[#2B2A6F]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-white dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
         {listContent}

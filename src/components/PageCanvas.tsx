@@ -85,7 +85,7 @@ export function PageCanvas({
     <div
       ref={containerRef}
       data-page-number={page.pageNumber}
-      className="relative mx-auto shrink-0 overflow-hidden rounded-sm bg-white shadow-md ring-1 ring-slate-900/10"
+      className="relative mx-auto shrink-0 overflow-hidden rounded-md bg-white shadow-[0_10px_28px_rgba(20,19,46,0.12)] ring-1 ring-[#2B2A6F]/10 dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] dark:ring-0"
       style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
     >
       <canvas

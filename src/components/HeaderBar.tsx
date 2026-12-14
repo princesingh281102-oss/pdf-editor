@@ -1,43 +1,31 @@
 import { useRef, type ChangeEvent } from 'react';
-import {
-  Download,
-  FilePlus2,
-  Loader2,
-  PanelLeft,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
-import type { ZoomMode } from '../types/pdf';
+import { FilePlus2, Loader2, PanelLeft } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
+import type { ThemeMode } from '../utils/theme';
 
 interface HeaderBarProps {
   fileName: string;
   currentPage: number;
   totalPages: number;
-  zoomMode: ZoomMode;
-  effectiveScale: number;
+  theme: ThemeMode;
   isSidebarOpen: boolean;
   isExporting: boolean;
+  onToggleTheme: () => void;
   onToggleSidebar: () => void;
   onOpenNewFile: (file: File) => void;
-  onZoomChange: (mode: ZoomMode, scale?: number) => void;
-  onStepZoom: (direction: 'in' | 'out') => void;
   onDownload: () => void;
 }
-
-const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export function HeaderBar({
   fileName,
   currentPage,
   totalPages,
-  zoomMode,
-  effectiveScale,
+  theme,
   isSidebarOpen,
   isExporting,
+  onToggleTheme,
   onToggleSidebar,
   onOpenNewFile,
-  onZoomChange,
-  onStepZoom,
   onDownload,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -50,116 +38,39 @@ export function HeaderBar({
     e.target.value = '';
   };
 
-  const selectValue =
-    zoomMode === 'fit-width'
-      ? 'fit-width'
-      : zoomMode === 'fit-page'
-        ? 'fit-page'
-        : String(effectiveScale);
-
-  const handleSelectChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    if (val === 'fit-width' || val === 'fit-page') {
-      onZoomChange(val);
-    } else {
-      const parsed = Number(val);
-      if (!Number.isNaN(parsed)) {
-        onZoomChange('custom', parsed);
-      }
-    }
-  };
-
-  const renderZoomControls = () => (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        onClick={() => onStepZoom('out')}
-        disabled={effectiveScale <= 0.25}
-        aria-label="Zoom out"
-        title="Zoom out"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
-      >
-        <ZoomOut className="h-4 w-4" />
-      </button>
-
-      <select
-        aria-label="Zoom level"
-        value={selectValue}
-        onChange={handleSelectChange}
-        className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium leading-4 whitespace-nowrap text-slate-700 focus:border-blue-500 focus:outline-none"
-      >
-        <option value="fit-width">
-          Fit width ({Math.round(effectiveScale * 100)}%)
-        </option>
-        <option value="fit-page">
-          Fit page ({Math.round(effectiveScale * 100)}%)
-        </option>
-        {!ZOOM_PRESETS.some((p) => Math.abs(p - effectiveScale) < 0.005) &&
-          zoomMode === 'custom' && (
-            <option value={String(effectiveScale)}>
-              {Math.round(effectiveScale * 100)}%
-            </option>
-          )}
-        {ZOOM_PRESETS.map((preset) => (
-          <option key={preset} value={String(preset)}>
-            {Math.round(preset * 100)}%
-          </option>
-        ))}
-      </select>
-
-      <button
-        type="button"
-        onClick={() => onStepZoom('in')}
-        disabled={effectiveScale >= 3}
-        aria-label="Zoom in"
-        title="Zoom in"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
-      >
-        <ZoomIn className="h-4 w-4" />
-      </button>
-    </div>
-  );
-
   return (
-    <header className="shrink-0 border-b border-slate-200 bg-white">
-      <div className="flex h-14 items-center justify-between gap-2 px-2.5 sm:px-4">
-        {/* Left: sidebar toggle + filename */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+    <header className="shrink-0 border-b border-[#E2E1F4] bg-[#F4F4FC] transition-colors dark:border-[#24224F] dark:bg-[#14132E]">
+      <div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-6">
+        {/* Left: mobile thumbnails drawer button + KagazPDF wordmark */}
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <button
             type="button"
             onClick={onToggleSidebar}
             aria-label={isSidebarOpen ? 'Hide thumbnails' : 'Show thumbnails'}
             aria-expanded={isSidebarOpen}
             title={isSidebarOpen ? 'Hide thumbnails' : 'Show thumbnails'}
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition ${
-              isSidebarOpen
-                ? 'bg-slate-100 text-slate-900'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[#2B2A6F] transition-colors hover:bg-[#2B2A6F]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] md:hidden dark:text-white dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
           >
             <PanelLeft className="h-5 w-5" />
           </button>
 
-          <div className="min-w-0 flex-1">
-            <p
-              className="truncate text-sm font-medium text-slate-900"
-              title={fileName}
-            >
-              {fileName}
-            </p>
-            <p className="hidden text-xs text-slate-500 md:block">
-              Page {currentPage} of {totalPages}
-            </p>
-          </div>
+          <span className="truncate text-base font-extrabold tracking-tight text-[#2B2A6F] sm:text-lg dark:text-white">
+            KagazPDF
+          </span>
         </div>
 
-        {/* Center: desktop zoom controls */}
-        <div className="hidden md:flex md:items-center">
-          {renderZoomControls()}
+        {/* Center: document name (desktop) */}
+        <div className="hidden min-w-0 flex-1 justify-center px-4 md:flex">
+          <p
+            className="max-w-md truncate text-sm font-medium text-[#4C4B76] dark:text-[#D5D4F0]"
+            title={fileName}
+          >
+            {fileName}
+          </p>
         </div>
 
-        {/* Right: Open + Primary Download CTA */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Right: Open + Theme Toggle + Primary Download CTA */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -173,35 +84,34 @@ export function HeaderBar({
             onClick={() => fileInputRef.current?.click()}
             title="Open another PDF"
             aria-label="Open another PDF"
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:px-3"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[#D4D3EC] bg-white/70 px-2.5 text-xs font-semibold text-[#2B2A6F] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:px-3.5 dark:border-[#343269] dark:bg-transparent dark:text-[#E2E1F7] dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
           >
             <FilePlus2 className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">Open</span>
           </button>
 
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} compactOnMobile />
+
           <button
             type="button"
             onClick={onDownload}
             disabled={isExporting}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#FFC233] px-3.5 text-xs font-bold text-[#14132E] transition-colors hover:bg-[#FFD05C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:text-sm dark:focus-visible:outline-[#FFC233]"
           >
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4 shrink-0" />
-            )}
+            {isExporting && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
             <span>{isExporting ? 'Preparing...' : 'Download'}</span>
-            <span className="hidden sm:inline">PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Mobile sub-bar: page indicator + zoom controls cleanly laid out for 360px */}
-      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 md:hidden">
-        <span className="text-xs font-medium text-slate-600">
+      {/* Mobile sub-bar: filename + page count */}
+      <div className="flex items-center justify-between gap-3 border-t border-[#E2E1F4] px-3 py-1.5 text-xs text-[#4C4B76] md:hidden dark:border-[#24224F] dark:text-[#C8C7E8]">
+        <span className="min-w-0 flex-1 truncate font-medium" title={fileName}>
+          {fileName}
+        </span>
+        <span className="shrink-0 font-semibold">
           Page {currentPage} / {totalPages}
         </span>
-        {renderZoomControls()}
       </div>
     </header>
   );
