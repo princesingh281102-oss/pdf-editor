@@ -1,6 +1,15 @@
 export type EditorTool = 'select' | 'text' | 'signature';
 
-export type TextFontFamily = 'Helvetica' | 'Times' | 'Courier';
+export type TextFontFamily =
+  | 'Helvetica'
+  | 'Times'
+  | 'Courier'
+  | 'Roboto'
+  | 'Open Sans'
+  | 'Lato'
+  | 'Poppins'
+  | 'Merriweather'
+  | 'Caveat';
 
 export interface TextStyleConfig {
   fontFamily: TextFontFamily;

@@ -1,4 +1,5 @@
-import { AlertCircle, Bold, Italic, PenLine, Trash2 } from 'lucide-react';
+import { AlertCircle, Bold, Italic, Loader2, PenLine, Trash2 } from 'lucide-react';
+import { FONT_OPTIONS, getFontMeta } from '../pdf/fonts';
 import {
   TEXT_COLOR_SWATCHES,
   TEXT_SIZE_PRESETS,
@@ -15,6 +16,7 @@ interface AnnotationOptionsBarProps {
   selectedAnnotation: PageAnnotation | null;
   textDefaults: TextStyleConfig;
   pendingSignature: SignatureAsset | null;
+  isFontLoading: boolean;
   onUpdateTextStyle: (patch: Partial<TextStyleConfig>) => void;
   onOpenSignatureModal: () => void;
   onDeleteSelected: () => void;
@@ -25,6 +27,7 @@ export function AnnotationOptionsBar({
   selectedAnnotation,
   textDefaults,
   pendingSignature,
+  isFontLoading,
   onUpdateTextStyle,
   onOpenSignatureModal,
   onDeleteSelected,
@@ -53,6 +56,10 @@ export function AnnotationOptionsBar({
           }
         : textDefaults;
 
+    const fontMeta = getFontMeta(activeStyle.fontFamily);
+    const standardFonts = FONT_OPTIONS.filter((f) => f.kind === 'standard');
+    const customFonts = FONT_OPTIONS.filter((f) => f.kind === 'custom');
+
     const textValidation =
       selectedAnnotation?.type === 'text' && selectedAnnotation.text.length > 0
         ? validateLatinText(selectedAnnotation.text)
@@ -68,11 +75,22 @@ export function AnnotationOptionsBar({
             onChange={(e) =>
               onUpdateTextStyle({ fontFamily: e.target.value as TextFontFamily })
             }
-            className="rounded-lg border border-[#D4D3EC] bg-white px-2.5 py-3 text-xs font-semibold leading-5 text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
+            className="rounded-lg border border-[#D4D3EC] bg-white px-2.5 py-3 text-xs leading-5 font-semibold text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
           >
-            <option value="Helvetica">Helvetica</option>
-            <option value="Times">Times</option>
-            <option value="Courier">Courier</option>
+            <optgroup label="Standard PDF Fonts">
+              {standardFonts.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Bundled Fonts">
+              {customFonts.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
 
           {/* Font size */}
@@ -82,7 +100,7 @@ export function AnnotationOptionsBar({
             onChange={(e) =>
               onUpdateTextStyle({ fontSizePt: Number(e.target.value) })
             }
-            className="rounded-lg border border-[#D4D3EC] bg-white px-2 py-3 text-xs font-semibold leading-5 text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
+            className="rounded-lg border border-[#D4D3EC] bg-white px-2 py-3 text-xs leading-5 font-semibold text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
           >
             {!TEXT_SIZE_PRESETS.includes(activeStyle.fontSizePt) && (
               <option value={String(activeStyle.fontSizePt)}>
@@ -96,36 +114,40 @@ export function AnnotationOptionsBar({
             ))}
           </select>
 
-          {/* Bold & Italic */}
-          <button
-            type="button"
-            onClick={() => onUpdateTextStyle({ bold: !activeStyle.bold })}
-            aria-label="Bold"
-            aria-pressed={activeStyle.bold}
-            title="Bold"
-            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
-              activeStyle.bold
-                ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
-                : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
-            }`}
-          >
-            <Bold className="h-4 w-4" />
-          </button>
+          {/* Bold & Italic (hidden when the chosen font does not provide them) */}
+          {fontMeta.supportsBold && (
+            <button
+              type="button"
+              onClick={() => onUpdateTextStyle({ bold: !activeStyle.bold })}
+              aria-label="Bold"
+              aria-pressed={activeStyle.bold}
+              title="Bold"
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
+                activeStyle.bold
+                  ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
+                  : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
+              }`}
+            >
+              <Bold className="h-4 w-4" />
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => onUpdateTextStyle({ italic: !activeStyle.italic })}
-            aria-label="Italic"
-            aria-pressed={activeStyle.italic}
-            title="Italic"
-            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
-              activeStyle.italic
-                ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
-                : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
-            }`}
-          >
-            <Italic className="h-4 w-4" />
-          </button>
+          {fontMeta.supportsItalic && (
+            <button
+              type="button"
+              onClick={() => onUpdateTextStyle({ italic: !activeStyle.italic })}
+              aria-label="Italic"
+              aria-pressed={activeStyle.italic}
+              title="Italic"
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
+                activeStyle.italic
+                  ? 'border-[#FFC233] bg-[#FFC233] text-[#14132E]'
+                  : 'border-[#D4D3EC] bg-white text-[#2B2A6F] hover:bg-[#F4F4FC] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:hover:bg-white/10'
+              }`}
+            >
+              <Italic className="h-4 w-4" />
+            </button>
+          )}
 
           {/* Color swatches */}
           <div className="flex items-center gap-1.5 px-1" role="group" aria-label="Text color">
@@ -162,6 +184,13 @@ export function AnnotationOptionsBar({
               />
             </label>
           </div>
+
+          {isFontLoading && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#4C4B76] dark:text-[#C8C7E8]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Loading font...</span>
+            </span>
+          )}
 
           {selectedAnnotation?.type === 'text' ? (
             <button

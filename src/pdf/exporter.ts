@@ -1,4 +1,11 @@
-import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage } from 'pdf-lib';
+import {
+  degrees,
+  PDFDocument,
+  rgb,
+  StandardFonts,
+  type PDFFont,
+  type PDFImage,
+} from 'pdf-lib';
 import type { PageAnnotation, TextFontFamily } from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
 import { validateLatinText } from '../utils/latinValidation';
@@ -12,6 +19,7 @@ import {
   visualRectToPdfDrawParams,
   wrapTextLines,
 } from './coordinates';
+import { ensureFontLoaded, getFontMeta, resolveFontVariant } from './fonts';
 
 function resolveStandardFont(
   family: TextFontFamily,
@@ -68,15 +76,42 @@ export async function exportPdfBytes(
 
   try {
     const pdfDoc = await PDFDocument.load(doc.originalBytes);
-    const fontCache = new Map<StandardFonts, PDFFont>();
+    let fontkitRegistered = false;
+    const fontCache = new Map<string, PDFFont>();
     const imageCache = new Map<string, PDFImage>();
 
     const getFont = async (family: TextFontFamily, bold: boolean, italic: boolean) => {
-      const key = resolveStandardFont(family, bold, italic);
-      const cached = fontCache.get(key);
+      const meta = getFontMeta(family);
+      const variant = resolveFontVariant(family, bold, italic);
+      const cacheKey = `${family}:${variant}`;
+      const cached = fontCache.get(cacheKey);
       if (cached) return cached;
-      const embedded = await pdfDoc.embedFont(key);
-      fontCache.set(key, embedded);
+
+      if (meta.kind === 'standard') {
+        const stdKey = resolveStandardFont(family, bold, italic);
+        const embedded = await pdfDoc.embedFont(stdKey);
+        fontCache.set(cacheKey, embedded);
+        return embedded;
+      }
+
+      if (!fontkitRegistered) {
+        const { default: fontkit } = await import('@pdf-lib/fontkit');
+        pdfDoc.registerFontkit(fontkit);
+        fontkitRegistered = true;
+      }
+
+      const fontBytes = await ensureFontLoaded(family, bold, italic);
+      if (!fontBytes) {
+        throw new Error(`Could not load font bytes for ${family}.`);
+      }
+
+      // Disable subsetting and OpenType substitution features (calt/liga) so
+      // @pdf-lib/fontkit preserves all glyphs and clean ToUnicode mappings.
+      const embedded = await pdfDoc.embedFont(fontBytes, {
+        subset: false,
+        features: { calt: false, liga: false },
+      });
+      fontCache.set(cacheKey, embedded);
       return embedded;
     };
 

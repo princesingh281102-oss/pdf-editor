@@ -1,4 +1,5 @@
 import type { TextFontFamily } from '../types/annotations';
+import { getFontMeta } from './fonts';
 
 export type PageRotation = 0 | 90 | 180 | 270;
 
@@ -114,15 +115,7 @@ export function parseHexColor(hex: string): { r: number; g: number; b: number } 
 }
 
 export function getCssFontFamily(family: TextFontFamily): string {
-  switch (family) {
-    case 'Times':
-      return '"Times New Roman", Times, Georgia, serif';
-    case 'Courier':
-      return '"Courier New", Courier, monospace';
-    case 'Helvetica':
-    default:
-      return 'Helvetica, Arial, sans-serif';
-  }
+  return getFontMeta(family).cssFamily;
 }
 
 export const TEXT_LINE_HEIGHT_FACTOR = 1.2;

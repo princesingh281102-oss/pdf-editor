@@ -1,11 +1,15 @@
+/// <reference types="node" />
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { degrees, PDFDocument } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { exportPdfBytes } from './exporter';
+import { seedFontBytesCache } from './fonts';
 import { TEXT_BASELINE_OFFSET_FACTOR } from './coordinates';
 import { PdfAppError, type LoadedPdfDocument } from '../types/pdf';
-import type { PageAnnotation } from '../types/annotations';
+import type { PageAnnotation, TextFontFamily } from '../types/annotations';
 
 describe('exportPdfBytes', () => {
   it('returns the exact original bytes when no edits have been made', async () => {
@@ -187,5 +191,72 @@ describe('exportPdfBytes', () => {
 
     const exportedBytes = await exportPdfBytes(doc, annotations);
     expect(exportedBytes.byteLength).toBeGreaterThan(originalBytes.byteLength);
+  });
+
+  it('embeds Roboto, Open Sans, Lato, Poppins, Merriweather, and Caveat TTF fonts via @pdf-lib/fontkit', async () => {
+    const fontCases: Array<{
+      family: TextFontFamily;
+      relPath: string;
+      bold: boolean;
+      italic: boolean;
+    }> = [
+      { family: 'Roboto', relPath: '@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf', bold: false, italic: false },
+      { family: 'Open Sans', relPath: '@expo-google-fonts/open-sans/700Bold/OpenSans_700Bold.ttf', bold: true, italic: false },
+      { family: 'Lato', relPath: '@expo-google-fonts/lato/400Regular_Italic/Lato_400Regular_Italic.ttf', bold: false, italic: true },
+      { family: 'Poppins', relPath: '@expo-google-fonts/poppins/700Bold_Italic/Poppins_700Bold_Italic.ttf', bold: true, italic: true },
+      { family: 'Merriweather', relPath: '@expo-google-fonts/merriweather/400Regular/Merriweather_400Regular.ttf', bold: false, italic: false },
+      { family: 'Caveat', relPath: '@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf', bold: true, italic: false },
+    ];
+
+    for (const fc of fontCases) {
+      const fullPath = path.resolve(process.cwd(), 'node_modules', fc.relPath);
+      const bytes = new Uint8Array(fs.readFileSync(fullPath));
+      seedFontBytesCache(fc.family, fc.bold, fc.italic, bytes);
+    }
+
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800]);
+    const originalBytes = await pdf.save();
+
+    const doc: LoadedPdfDocument = {
+      fileName: 'all-fonts.pdf',
+      fileSizeBytes: originalBytes.byteLength,
+      originalBytes,
+      pdfjsDoc: {} as PDFDocumentProxy,
+      pages: [{ id: 'page-1', pageNumber: 1, widthPt: 600, heightPt: 800, rotation: 0 }],
+      hasEdits: true,
+      dispose: async () => {},
+    };
+
+    const annotations: PageAnnotation[] = fontCases.map((fc, idx) => ({
+      id: `f-${idx}`,
+      type: 'text',
+      pageNumber: 1,
+      x: 0.1,
+      y: 0.1 + idx * 0.12,
+      width: 0.7,
+      text: `Sample ${fc.family}`,
+      fontFamily: fc.family,
+      fontSizePt: 20,
+      color: '#14132E',
+      bold: fc.bold,
+      italic: fc.italic,
+    }));
+
+    const exportedBytes = await exportPdfBytes(doc, annotations);
+    const loadingTask = pdfjsLib.getDocument({ data: exportedBytes, useSystemFonts: false });
+    const parsedDoc = await loadingTask.promise;
+    try {
+      const page = await parsedDoc.getPage(1);
+      const content = await page.getTextContent();
+      const fullText = content.items
+        .map((it) => ('str' in it ? it.str : ''))
+        .join(' ');
+      for (const fc of fontCases) {
+        expect(fullText).toContain(`Sample ${fc.family}`);
+      }
+    } finally {
+      await loadingTask.destroy();
+    }
   });
 });

@@ -9,6 +9,7 @@ import { StatusBanner } from './components/StatusBanner';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
 import { ZoomFloatingBar } from './components/ZoomFloatingBar';
 import { exportPdfBytes, hasEffectiveAnnotations } from './pdf/exporter';
+import { ensureFontLoaded, getFontMeta } from './pdf/fonts';
 import { loadPdfFile } from './pdf/loader';
 import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
@@ -67,6 +68,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [textDefaults, setTextDefaults] = useState<TextStyleConfig>(DEFAULT_TEXT_STYLE);
+  const [isFontLoading, setIsFontLoading] = useState(false);
   const [pendingSignature, setPendingSignature] = useState<SignatureAsset | null>(null);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
 
@@ -290,18 +292,52 @@ export function App() {
 
   const handleUpdateTextStyle = useCallback(
     (patch: Partial<TextStyleConfig>) => {
-      setTextDefaults((prev) => ({ ...prev, ...patch }));
+      const currentStyle: TextStyleConfig =
+        selectedAnnotation?.type === 'text'
+          ? {
+              fontFamily: selectedAnnotation.fontFamily,
+              fontSizePt: selectedAnnotation.fontSizePt,
+              color: selectedAnnotation.color,
+              bold: selectedAnnotation.bold,
+              italic: selectedAnnotation.italic,
+            }
+          : textDefaults;
+
+      const nextStyle: TextStyleConfig = { ...currentStyle, ...patch };
+      const meta = getFontMeta(nextStyle.fontFamily);
+      if (!meta.supportsBold) nextStyle.bold = false;
+      if (!meta.supportsItalic) nextStyle.italic = false;
+
+      const normalizedPatch: Partial<TextStyleConfig> = {
+        ...patch,
+        bold: nextStyle.bold,
+        italic: nextStyle.italic,
+      };
+
+      setTextDefaults((prev) => ({ ...prev, ...normalizedPatch }));
       if (selectedAnnotation?.type === 'text') {
         commitAnnotations((prev) =>
           prev.map((item) =>
             item.id === selectedAnnotation.id && item.type === 'text'
-              ? { ...item, ...patch }
+              ? { ...item, ...normalizedPatch }
               : item
           )
         );
       }
+
+      if (meta.kind === 'custom') {
+        setIsFontLoading(true);
+        ensureFontLoaded(nextStyle.fontFamily, nextStyle.bold, nextStyle.italic)
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Failed to load font.';
+            setBannerError(msg);
+          })
+          .finally(() => {
+            setIsFontLoading(false);
+          });
+      }
     },
-    [selectedAnnotation, commitAnnotations]
+    [selectedAnnotation, textDefaults, commitAnnotations]
   );
 
   const handleDownload = useCallback(async () => {
@@ -388,6 +424,7 @@ export function App() {
         selectedAnnotation={selectedAnnotation}
         textDefaults={textDefaults}
         pendingSignature={pendingSignature}
+        isFontLoading={isFontLoading}
         onUpdateTextStyle={handleUpdateTextStyle}
         onOpenSignatureModal={() => setIsSignatureModalOpen(true)}
         onDeleteSelected={() => {
