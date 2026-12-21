@@ -9,11 +9,12 @@ import { StatusBanner } from './components/StatusBanner';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
 import { ZoomFloatingBar } from './components/ZoomFloatingBar';
 import { exportPdfWithReport, hasEffectiveAnnotations } from './pdf/exporter';
-import { ensureFontLoaded, getFontMeta } from './pdf/fonts';
+import { ensureFontLoaded, getFontMeta, preloadReplacementFonts } from './pdf/fonts';
 import { loadPdfFile } from './pdf/loader';
 import { detectPageTextLinesWithMuPdf } from './pdf/mupdfTextEngine';
 import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
+import { preserveLeadingBullet } from './utils/latinValidation';
 import {
   DEFAULT_TEXT_STYLE,
   type DetectedPdfLine,
@@ -144,8 +145,11 @@ export function App() {
     setIsLoadingMuPdf(true);
     setMuPdfLoadError(null);
 
-    detectPageTextLinesWithMuPdf(doc.originalBytes, currentPage)
-      .then((lines) => {
+    Promise.all([
+      detectPageTextLinesWithMuPdf(doc.originalBytes, currentPage),
+      preloadReplacementFonts().catch(() => {}),
+    ])
+      .then(([lines]) => {
         if (cancelled) return;
         setDetectedLinesByPage((prev) => ({ ...prev, [currentPage]: lines }));
       })
@@ -388,6 +392,7 @@ export function App() {
   const handleReplacePdfLine = useCallback(
     (line: DetectedPdfLine, newText: string) => {
       ensureFontLoaded(line.fontFamily, line.bold, line.italic).catch(() => {});
+      const finalText = preserveLeadingBullet(line, newText);
       commitHistory((prev) => {
         const filtered = prev.pdfTextEdits.filter((e) => e.lineId !== line.id);
         return {
@@ -400,7 +405,7 @@ export function App() {
               lineId: line.id,
               originalLine: line,
               action: 'replace',
-              replacementText: newText,
+              replacementText: finalText,
             },
           ],
         };

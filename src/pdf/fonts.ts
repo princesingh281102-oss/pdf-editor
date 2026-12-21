@@ -26,6 +26,7 @@ import merriweatherBoldItalicUrl from '@expo-google-fonts/merriweather/700Bold_I
 import caveatRegularUrl from '@expo-google-fonts/caveat/400Regular/Caveat_400Regular.ttf?url';
 import caveatBoldUrl from '@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf?url';
 
+import fontkit from '@pdf-lib/fontkit';
 import type { TextFontFamily } from '../types/annotations';
 
 export type FontVariantKey = 'regular' | 'bold' | 'italic' | 'boldItalic';
@@ -190,8 +191,41 @@ function getRegisteredFontFaceName(meta: FontOptionMeta): string {
 }
 
 const fontBytesCache = new Map<string, Uint8Array>();
+const fontCodePointsCache = new Map<string, Set<number>>();
 const inFlightLoads = new Map<string, Promise<Uint8Array>>();
 const registeredBrowserFonts = new Set<string>();
+
+export function getFallbackTrueTypeFamily(family: TextFontFamily): TextFontFamily {
+  return family === 'Times' || family === 'Merriweather' ? 'Merriweather' : 'Roboto';
+}
+
+export function getCachedFontCodePoints(
+  family: TextFontFamily,
+  bold: boolean,
+  italic: boolean
+): Set<number> | null {
+  const meta = getFontMeta(family);
+  const targetFamily = meta.kind === 'standard' ? getFallbackTrueTypeFamily(family) : family;
+  const variant = resolveFontVariant(targetFamily, bold, italic);
+  const cacheKey = getCacheKey(targetFamily, variant);
+
+  const existing = fontCodePointsCache.get(cacheKey);
+  if (existing) return existing;
+
+  const bytes =
+    fontBytesCache.get(cacheKey) ??
+    fontBytesCache.get(getCacheKey(targetFamily, 'regular'));
+  if (!bytes) return null;
+
+  try {
+    const parsed = fontkit.create(bytes as unknown as Buffer);
+    const set = new Set<number>(parsed.characterSet);
+    fontCodePointsCache.set(cacheKey, set);
+    return set;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Seeds cached font bytes directly (used in Node/Vitest round-trip tests).
@@ -203,7 +237,21 @@ export function seedFontBytesCache(
   bytes: Uint8Array
 ): void {
   const variant = resolveFontVariant(family, bold, italic);
-  fontBytesCache.set(getCacheKey(family, variant), bytes);
+  const key = getCacheKey(family, variant);
+  fontBytesCache.set(key, bytes);
+  fontCodePointsCache.delete(key);
+}
+
+/**
+ * Preloads bundled TrueType replacement fonts so glyph validation and export
+ * can draw extended symbols (e.g. ●, •, –, —, €, ©) seamlessly.
+ */
+export async function preloadReplacementFonts(): Promise<void> {
+  await Promise.allSettled([
+    ensureFontLoaded('Roboto', false, false),
+    ensureFontLoaded('Roboto', true, false),
+    ensureFontLoaded('Merriweather', false, false),
+  ]);
 }
 
 /**

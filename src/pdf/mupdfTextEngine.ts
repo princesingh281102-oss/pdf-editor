@@ -1,4 +1,8 @@
 import type { DetectedPdfLine, PdfTextEdit, TextFontFamily } from '../types/annotations';
+import { stripLeadingBullet } from '../utils/latinValidation';
+
+const LEADING_BULLET_CHAR_SET = new Set(['●', '•', '▪', '◦', '‣', '⁃', '∙']);
+const COMMON_PDF_SYMBOL_PROBE = '●•▪◦‣⁃–—€©®™✓✔→←↑↓★☆§°±×÷';
 
 export type MuPdfQuad = [number, number, number, number, number, number, number, number];
 
@@ -240,6 +244,7 @@ export async function detectPageTextLinesWithMuPdf(
     }
     const rawLines: RawMuPdfLine[] = [];
     let currentLine: RawMuPdfLine | null = null;
+    const fontSupportedSymbolCache = new Map<string, string>();
 
     stext.walk({
       beginLine(_bbox, _wmode, direction) {
@@ -252,11 +257,26 @@ export async function detectPageTextLinesWithMuPdf(
       },
       onChar(c, origin, font, size, quad, color) {
         if (!currentLine) return;
+        const fontName = font.getName();
+        if (!fontSupportedSymbolCache.has(fontName)) {
+          let supported = '';
+          for (const sym of COMMON_PDF_SYMBOL_PROBE) {
+            try {
+              if (font.encodeCharacter(sym) > 0) {
+                supported += sym;
+              }
+            } catch {
+              // Ignore probe errors
+            }
+          }
+          fontSupportedSymbolCache.set(fontName, supported);
+        }
+
         currentLine.chars.push({
           c,
           origin: [origin[0], origin[1]],
           quad: [quad[0], quad[1], quad[2], quad[3], quad[4], quad[5], quad[6], quad[7]],
-          fontName: font.getName(),
+          fontName,
           isBold: font.isBold(),
           isItalic: font.isItalic(),
           isSerif: font.isSerif(),
@@ -291,25 +311,64 @@ export async function detectPageTextLinesWithMuPdf(
         const trimmed = seg.slice(start, end + 1);
         if (trimmed.length === 0) continue;
 
-        const text = trimmed
-          .map((ch) => ch.c)
-          .join('')
-          .replace(/[\u200B-\u200D\uFEFF]/g, '');
-        if (!text.trim()) continue;
+        const cleanVisibleStr = (ch: CharSample) =>
+          ch.c.replace(/[\u200B-\u200D\uFEFF]/g, '');
+
+        const rawText = trimmed.map(cleanVisibleStr).join('');
+        if (!rawText.trim()) continue;
 
         // Dominant style/color across visible chars (majority vote)
-        const visible = trimmed.filter(
-          (ch) => ch.c.replace(/[\u200B-\u200D\uFEFF]/g, '').trim().length > 0
-        );
-        const firstVisible = visible[0] ?? trimmed[0];
+        const visible = trimmed.filter((ch) => cleanVisibleStr(ch).trim().length > 0);
+        if (visible.length === 0) continue;
+
+        const firstVis = visible[0];
+        const hasLeadingBullet =
+          LEADING_BULLET_CHAR_SET.has(firstVis.c) && visible.length > 1;
+
+        const bodyFirstVis = hasLeadingBullet ? visible[1] : firstVis;
+        const styleSamples = hasLeadingBullet ? visible.slice(1) : visible;
+
+        let displayText = rawText;
+        let leadingBullet: DetectedPdfLine['leadingBullet'];
+        const visW = Math.max(1, bounds[2] - bounds[0]);
+        const visH = Math.max(1, bounds[3] - bounds[1]);
+
+        if (hasLeadingBullet) {
+          const bodyStartIdx = trimmed.indexOf(bodyFirstVis);
+          const bodyChars = bodyStartIdx >= 0 ? trimmed.slice(bodyStartIdx) : trimmed.slice(1);
+          const bodyText = bodyChars.map(cleanVisibleStr).join('').trimStart();
+          displayText = `${firstVis.c} ${bodyText}`;
+
+          const bulletQuad = mergeCharsToSegmentQuad([firstVis], raw.dirX, raw.dirY);
+          const bodyQuad = mergeCharsToSegmentQuad(bodyChars, raw.dirX, raw.dirY);
+          const [bodyBx0] = quadBounds([bodyQuad]);
+          leadingBullet = {
+            char: firstVis.c,
+            quad: bulletQuad,
+            bodyQuad,
+            bodyX: Math.max(0, Math.min(1, (bodyBx0 - bounds[0]) / visW)),
+            bodyBaselineVx: bodyFirstVis.origin[0] - bounds[0],
+            bodyBaselineVy: bodyFirstVis.origin[1] - bounds[1],
+          };
+        }
 
         const fontCounts = new Map<string, { sample: CharSample; count: number }>();
         const colorCounts = new Map<string, number>();
+        const supportedSet = new Set<string>();
         let boldCount = 0;
         let italicCount = 0;
         let sizeSum = 0;
 
         for (const ch of visible) {
+          const chClean = cleanVisibleStr(ch);
+          if (chClean) supportedSet.add(chClean);
+          const probed = fontSupportedSymbolCache.get(ch.fontName);
+          if (probed) {
+            for (const s of probed) supportedSet.add(s);
+          }
+        }
+
+        for (const ch of styleSamples) {
           const key = `${ch.fontName}|${ch.isBold}|${ch.isItalic}|${ch.isSerif}|${ch.isMono}`;
           const prev = fontCounts.get(key);
           if (prev) prev.count++;
@@ -321,7 +380,7 @@ export async function detectPageTextLinesWithMuPdf(
           sizeSum += ch.size;
         }
 
-        let dominantSample = firstVisible;
+        let dominantSample = bodyFirstVis;
         let maxFontCount = -1;
         for (const entry of fontCounts.values()) {
           if (entry.count > maxFontCount) {
@@ -330,7 +389,7 @@ export async function detectPageTextLinesWithMuPdf(
           }
         }
 
-        let dominantColor = firstVisible.colorHex;
+        let dominantColor = bodyFirstVis.colorHex;
         let maxColorCount = -1;
         for (const [hex, cnt] of colorCounts.entries()) {
           if (cnt > maxColorCount) {
@@ -340,27 +399,28 @@ export async function detectPageTextLinesWithMuPdf(
         }
 
         const mapped = mapMuPdfFontToClosest(dominantSample.fontName, {
-          isBold: boldCount > visible.length / 2,
-          isItalic: italicCount > visible.length / 2,
+          isBold: boldCount > styleSamples.length / 2,
+          isItalic: italicCount > styleSamples.length / 2,
           isSerif: dominantSample.isSerif,
           isMono: dominantSample.isMono,
         });
 
-        const avgSize = Math.max(6, Math.round((sizeSum / Math.max(1, visible.length)) * 10) / 10);
+        const avgSize = Math.max(
+          6,
+          Math.round((sizeSum / Math.max(1, styleSamples.length)) * 10) / 10
+        );
         const segQuad = mergeCharsToSegmentQuad(trimmed, raw.dirX, raw.dirY);
         const [bx0, by0, bx1, by1] = quadBounds([segQuad]);
 
-        const visW = Math.max(1, bounds[2] - bounds[0]);
-        const visH = Math.max(1, bounds[3] - bounds[1]);
-        const baselineVx = firstVisible.origin[0] - bounds[0];
-        const baselineVy = firstVisible.origin[1] - bounds[1];
+        const baselineVx = firstVis.origin[0] - bounds[0];
+        const baselineVy = bodyFirstVis.origin[1] - bounds[1];
         const widthPt = Math.max(4, bx1 - bx0);
         const heightPt = Math.max(4, by1 - by0);
 
         detected.push({
           id: `line-${pageNumber}-${counter++}`,
           pageNumber,
-          text,
+          text: displayText,
           x: Math.max(0, Math.min(1, (bx0 - bounds[0]) / visW)),
           y: Math.max(0, Math.min(1, (by0 - bounds[1]) / visH)),
           width: Math.max(0.004, Math.min(1, widthPt / visW)),
@@ -375,6 +435,8 @@ export async function detectPageTextLinesWithMuPdf(
           color: dominantColor,
           angleDeg,
           quads: [segQuad],
+          leadingBullet,
+          pdfSupportedChars: Array.from(supportedSet).join(''),
         });
       }
     }
@@ -459,8 +521,15 @@ export async function applyMuPdfRedactions(
         const y0 = bounds[1] + line.y * visH;
         const x1 = x0 + line.width * visW;
         const y1 = y0 + line.height * visH;
-        const quads: MuPdfQuad[] =
-          line.quads && line.quads.length > 0
+
+        const keepLeadingBullet =
+          edit.action === 'replace' &&
+          line.leadingBullet &&
+          stripLeadingBullet(edit.replacementText).bulletChar === line.leadingBullet.char;
+
+        const quads: MuPdfQuad[] = keepLeadingBullet
+          ? [line.leadingBullet!.bodyQuad]
+          : line.quads && line.quads.length > 0
             ? line.quads
             : [[x0, y0, x1, y0, x0, y1, x1, y1]];
         annot.setQuadPoints(quads);

@@ -66,7 +66,7 @@ describe('exportPdfBytes', () => {
 
     await expect(exportPdfBytes(doc, annotations)).rejects.toThrowError(PdfAppError);
     await expect(exportPdfBytes(doc, annotations)).rejects.toThrow(
-      /English and Western Latin characters only/i
+      /Cannot draw character.*😀/i
     );
   });
 

@@ -12,7 +12,12 @@ import type {
   TextFontFamily,
 } from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
-import { validateLatinText } from '../utils/latinValidation';
+import {
+  isWinAnsiText,
+  preserveLeadingBullet,
+  stripLeadingBullet,
+  validateEditableText,
+} from '../utils/latinValidation';
 import { applyMuPdfRedactions } from './mupdfTextEngine';
 
 export interface LineRemovalReport {
@@ -32,7 +37,13 @@ import {
   visualRectToPdfDrawParams,
   wrapTextLines,
 } from './coordinates';
-import { ensureFontLoaded, getFontMeta, resolveFontVariant } from './fonts';
+import {
+  ensureFontLoaded,
+  getCachedFontCodePoints,
+  getFallbackTrueTypeFamily,
+  getFontMeta,
+  resolveFontVariant,
+} from './fonts';
 
 function resolveStandardFont(
   family: TextFontFamily,
@@ -81,9 +92,28 @@ export async function exportPdfWithReport(
     return { bytes: doc.originalBytes, lineRemovalReports: [] };
   }
 
+  const normalizedTextEdits: PdfTextEdit[] = pdfTextEdits.map((edit) =>
+    edit.action === 'replace'
+      ? {
+          ...edit,
+          replacementText: preserveLeadingBullet(edit.originalLine, edit.replacementText),
+        }
+      : edit
+  );
+
   for (const ann of annotations) {
     if (ann.type === 'text' && ann.text.length > 0) {
-      const validation = validateLatinText(ann.text);
+      if (!isWinAnsiText(ann.text)) {
+        const meta = getFontMeta(ann.fontFamily);
+        const ttfFamily =
+          meta.kind === 'standard' ? getFallbackTrueTypeFamily(ann.fontFamily) : ann.fontFamily;
+        await ensureFontLoaded(ttfFamily, ann.bold, ann.italic).catch(() => {});
+      }
+      const validation = validateEditableText(ann.text, {
+        fontFamily: ann.fontFamily,
+        bold: ann.bold,
+        italic: ann.italic,
+      });
       if (!validation.valid) {
         throw new PdfAppError(
           'UNSUPPORTED_CHARACTERS',
@@ -93,9 +123,31 @@ export async function exportPdfWithReport(
     }
   }
 
-  for (const edit of pdfTextEdits) {
+  for (const edit of normalizedTextEdits) {
     if (edit.action === 'replace' && edit.replacementText.length > 0) {
-      const validation = validateLatinText(edit.replacementText);
+      const line = edit.originalLine;
+      const { bulletChar, bodyText } = stripLeadingBullet(edit.replacementText);
+      const keepLeadingBullet = Boolean(line.leadingBullet && bulletChar === line.leadingBullet.char);
+      const textToValidate = keepLeadingBullet ? bodyText : edit.replacementText;
+
+      if (!isWinAnsiText(textToValidate)) {
+        const ttfFamily = getFallbackTrueTypeFamily(line.fontFamily);
+        await Promise.allSettled([
+          ensureFontLoaded(ttfFamily, line.bold, line.italic),
+          ensureFontLoaded(
+            ttfFamily === 'Merriweather' ? 'Roboto' : 'Merriweather',
+            line.bold,
+            line.italic
+          ),
+        ]);
+      }
+
+      const validation = validateEditableText(textToValidate, {
+        fontFamily: line.fontFamily,
+        bold: line.bold,
+        italic: line.italic,
+        pdfSupportedChars: line.pdfSupportedChars,
+      });
       if (!validation.valid) {
         throw new PdfAppError(
           'UNSUPPORTED_CHARACTERS',
@@ -110,16 +162,16 @@ export async function exportPdfWithReport(
     let baseBytes = doc.originalBytes;
 
     // 1a. Remove existing PDF text permanently via MuPDF redactions (no opaque boxes)
-    if (pdfTextEdits.length > 0) {
+    if (normalizedTextEdits.length > 0) {
       const { redactedBytes, reports } = await applyMuPdfRedactions(
         doc.originalBytes,
-        pdfTextEdits
+        normalizedTextEdits
       );
       baseBytes = redactedBytes;
       for (let i = 0; i < reports.length; i++) {
         const rep = reports[i];
         lineRemovalReports.push({
-          editId: pdfTextEdits[i]?.id ?? rep.lineId,
+          editId: normalizedTextEdits[i]?.id ?? rep.lineId,
           lineText: rep.text,
           matchedOperators: rep.quadCount,
           location: rep.removed ? 'page-stream' : 'not-found',
@@ -167,6 +219,42 @@ export async function exportPdfWithReport(
       return embedded;
     };
 
+    const getFontForText = async (
+      family: TextFontFamily,
+      bold: boolean,
+      italic: boolean,
+      text: string
+    ) => {
+      const meta = getFontMeta(family);
+      if (meta.kind === 'standard' && isWinAnsiText(text)) {
+        return getFont(family, bold, italic);
+      }
+
+      const primary = meta.kind === 'standard' ? getFallbackTrueTypeFamily(family) : family;
+      const alt: TextFontFamily = primary === 'Merriweather' ? 'Roboto' : 'Merriweather';
+
+      const supportsAll = async (cand: TextFontFamily): Promise<boolean> => {
+        await ensureFontLoaded(cand, bold, italic).catch(() => {});
+        const set = getCachedFontCodePoints(cand, bold, italic);
+        if (!set) return false;
+        for (const ch of text) {
+          const code = ch.codePointAt(0);
+          if (code !== undefined && code !== 0x0a && code !== 0x0d && code !== 0x09 && !set.has(code)) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      if (await supportsAll(primary)) {
+        return getFont(primary, bold, italic);
+      }
+      if (await supportsAll(alt)) {
+        return getFont(alt, bold, italic);
+      }
+      return getFont(primary, bold, italic);
+    };
+
     const getImage = async (
       key: string,
       bytes: Uint8Array,
@@ -185,9 +273,9 @@ export async function exportPdfWithReport(
     const pages = pdfDoc.getPages();
 
     // 1b. Draw replacement text for edited lines on the redacted pages
-    if (pdfTextEdits.length > 0) {
+    if (normalizedTextEdits.length > 0) {
       const editsByPage = new Map<number, PdfTextEdit[]>();
-      for (const edit of pdfTextEdits) {
+      for (const edit of normalizedTextEdits) {
         const list = editsByPage.get(edit.pageNumber) ?? [];
         list.push(edit);
         editsByPage.set(edit.pageNumber, list);
@@ -205,16 +293,21 @@ export async function exportPdfWithReport(
             continue;
           }
           const line = edit.originalLine;
-          const font = await getFont(line.fontFamily, line.bold, line.italic);
-          const { r, g, b } = parseHexColor(line.color);
-          const anchor = visualPointToPdfPoint(
-            cropBox,
-            rotation,
-            line.baselineVx,
-            line.baselineVy
+          const { bulletChar, bodyText } = stripLeadingBullet(edit.replacementText);
+          const keepLeadingBullet = Boolean(
+            line.leadingBullet && bulletChar === line.leadingBullet.char
           );
+          const drawText = keepLeadingBullet ? bodyText : edit.replacementText;
+          if (drawText.length === 0) continue;
 
-          pdfPage.drawText(edit.replacementText, {
+          const drawVx = keepLeadingBullet ? line.leadingBullet!.bodyBaselineVx : line.baselineVx;
+          const drawVy = keepLeadingBullet ? line.leadingBullet!.bodyBaselineVy : line.baselineVy;
+
+          const font = await getFontForText(line.fontFamily, line.bold, line.italic, drawText);
+          const { r, g, b } = parseHexColor(line.color);
+          const anchor = visualPointToPdfPoint(cropBox, rotation, drawVx, drawVy);
+
+          pdfPage.drawText(drawText, {
             x: anchor.x,
             y: anchor.y,
             size: line.fontSizePt,
@@ -238,7 +331,7 @@ export async function exportPdfWithReport(
       if (ann.type === 'text') {
         if (ann.text.length === 0) continue;
 
-        const font = await getFont(ann.fontFamily, ann.bold, ann.italic);
+        const font = await getFontForText(ann.fontFamily, ann.bold, ann.italic, ann.text);
         const vx = ann.x * visSize.width;
         const vy = ann.y * visSize.height;
         const boxWidthPt = Math.max(20, ann.width * visSize.width);

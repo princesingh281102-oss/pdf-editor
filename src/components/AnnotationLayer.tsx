@@ -11,7 +11,11 @@ import {
   getCssFontFamily,
   TEXT_LINE_HEIGHT_FACTOR,
 } from '../pdf/coordinates';
-import { validateLatinText } from '../utils/latinValidation';
+import {
+  preserveLeadingBullet,
+  stripLeadingBullet,
+  validateEditableText,
+} from '../utils/latinValidation';
 import type {
   DetectedPdfLine,
   EditorTool,
@@ -496,10 +500,20 @@ export function AnnotationLayer({
         .map((edit) => {
           const line = edit.originalLine;
           const bgHex = editBgColors[line.id] ?? '#ffffff';
-          const maskLeft = line.x * displayWidth;
+          const { bulletChar, bodyText } = stripLeadingBullet(edit.replacementText);
+          const keepLeadingBullet =
+            edit.action === 'replace' &&
+            Boolean(line.leadingBullet && bulletChar === line.leadingBullet.char);
+
+          const maskLeft = (keepLeadingBullet ? line.leadingBullet!.bodyX : line.x) * displayWidth;
+          const maskRight = (line.x + line.width) * displayWidth;
           const maskTop = line.y * displayHeight;
-          const maskW = Math.max(4, line.width * displayWidth);
+          const maskW = Math.max(4, maskRight - maskLeft);
           const maskH = Math.max(4, line.height * displayHeight);
+
+          const drawText = keepLeadingBullet ? bodyText : edit.replacementText;
+          const drawVx = keepLeadingBullet ? line.leadingBullet!.bodyBaselineVx : line.baselineVx;
+          const drawVy = keepLeadingBullet ? line.leadingBullet!.bodyBaselineVy : line.baselineVy;
 
           return (
             <div
@@ -522,8 +536,8 @@ export function AnnotationLayer({
               {edit.action === 'replace' && (
                 <span
                   style={{
-                    left: `${line.baselineVx * scale}px`,
-                    top: `${line.baselineVy * scale}px`,
+                    left: `${drawVx * scale}px`,
+                    top: `${drawVy * scale}px`,
                     transformOrigin: '0 0',
                     transform: `rotate(${-(line.angleDeg ?? 0)}deg) translateY(-0.82em)`,
                     fontFamily: getCssFontFamily(line.fontFamily),
@@ -535,7 +549,7 @@ export function AnnotationLayer({
                   }}
                   className="absolute whitespace-nowrap select-none"
                 >
-                  {edit.replacementText}
+                  {drawText}
                 </span>
               )}
             </div>
@@ -579,9 +593,20 @@ export function AnnotationLayer({
       {activeTool === 'edit-text' &&
         selectedPdfLine &&
         (() => {
+          const candidateText = preserveLeadingBullet(selectedPdfLine, draftLineText);
+          const { bulletChar, bodyText } = stripLeadingBullet(candidateText);
+          const keepLeadingBullet = Boolean(
+            selectedPdfLine.leadingBullet && bulletChar === selectedPdfLine.leadingBullet.char
+          );
+          const textToCheck = keepLeadingBullet ? bodyText : candidateText;
           const validation =
             draftLineText.length > 0
-              ? validateLatinText(draftLineText)
+              ? validateEditableText(textToCheck, {
+                  fontFamily: selectedPdfLine.fontFamily,
+                  bold: selectedPdfLine.bold,
+                  italic: selectedPdfLine.italic,
+                  pdfSupportedChars: selectedPdfLine.pdfSupportedChars,
+                })
               : { valid: true, message: null };
           const canApply = validation.valid && draftLineText.trim().length > 0;
           const {

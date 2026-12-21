@@ -60,6 +60,15 @@ export interface SignatureAnnotation extends SignatureAsset {
 
 export type PageAnnotation = TextAnnotation | SignatureAnnotation;
 
+export interface PdfLeadingBullet {
+  char: string;
+  quad: [number, number, number, number, number, number, number, number];
+  bodyQuad: [number, number, number, number, number, number, number, number];
+  bodyX: number;
+  bodyBaselineVx: number;
+  bodyBaselineVy: number;
+}
+
 export interface DetectedPdfLine {
   id: string;
   pageNumber: number;
@@ -80,6 +89,10 @@ export interface DetectedPdfLine {
   angleDeg?: number;
   /** Exact visual-space MuPDF quads ([ulx,uly,urx,ury,llx,lly,lrx,lry]) for precise redaction. */
   quads?: Array<[number, number, number, number, number, number, number, number]>;
+  /** Set when the line begins with a PDF bullet glyph so the original bullet can be preserved cleanly. */
+  leadingBullet?: PdfLeadingBullet;
+  /** Extra characters verified drawable by the PDF line's own font. */
+  pdfSupportedChars?: string;
 }
 
 export interface PdfTextEdit {

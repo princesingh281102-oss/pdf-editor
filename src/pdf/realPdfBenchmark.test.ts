@@ -14,18 +14,24 @@ const TEST_DIR =
 const OUT_DIR = path.join(TEST_DIR, 'results');
 
 function seedAllCustomFonts() {
-  const map: Array<[TextFontFamily, string]> = [
-    ['Roboto', '@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf'],
-    ['Open Sans', '@expo-google-fonts/open-sans/400Regular/OpenSans_400Regular.ttf'],
-    ['Lato', '@expo-google-fonts/lato/400Regular/Lato_400Regular.ttf'],
-    ['Poppins', '@expo-google-fonts/poppins/400Regular/Poppins_400Regular.ttf'],
-    ['Merriweather', '@expo-google-fonts/merriweather/400Regular/Merriweather_400Regular.ttf'],
-    ['Caveat', '@expo-google-fonts/caveat/400Regular/Caveat_400Regular.ttf'],
+  const map: Array<[TextFontFamily, boolean, boolean, string]> = [
+    ['Roboto', false, false, '@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf'],
+    ['Roboto', true, false, '@expo-google-fonts/roboto/700Bold/Roboto_700Bold.ttf'],
+    ['Roboto', false, true, '@expo-google-fonts/roboto/400Regular_Italic/Roboto_400Regular_Italic.ttf'],
+    ['Roboto', true, true, '@expo-google-fonts/roboto/700Bold_Italic/Roboto_700Bold_Italic.ttf'],
+    ['Open Sans', false, false, '@expo-google-fonts/open-sans/400Regular/OpenSans_400Regular.ttf'],
+    ['Lato', false, false, '@expo-google-fonts/lato/400Regular/Lato_400Regular.ttf'],
+    ['Poppins', false, false, '@expo-google-fonts/poppins/400Regular/Poppins_400Regular.ttf'],
+    ['Merriweather', false, false, '@expo-google-fonts/merriweather/400Regular/Merriweather_400Regular.ttf'],
+    ['Merriweather', true, false, '@expo-google-fonts/merriweather/700Bold/Merriweather_700Bold.ttf'],
+    ['Merriweather', false, true, '@expo-google-fonts/merriweather/400Regular_Italic/Merriweather_400Regular_Italic.ttf'],
+    ['Merriweather', true, true, '@expo-google-fonts/merriweather/700Bold_Italic/Merriweather_700Bold_Italic.ttf'],
+    ['Caveat', false, false, '@expo-google-fonts/caveat/400Regular/Caveat_400Regular.ttf'],
   ];
-  for (const [family, rel] of map) {
+  for (const [family, bold, italic, rel] of map) {
     const p = path.resolve(process.cwd(), 'node_modules', rel);
     if (fs.existsSync(p)) {
-      seedFontBytesCache(family, false, false, new Uint8Array(fs.readFileSync(p)));
+      seedFontBytesCache(family, bold, italic, new Uint8Array(fs.readFileSync(p)));
     }
   }
 }
@@ -223,4 +229,98 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
       }
     }
   }, 60000);
+
+  it('preserves bullets and exports common symbols ● • – — € © on bulleted resume lines', async () => {
+    const resumePath = path.join(TEST_DIR, 'word-resume.pdf');
+    if (!fs.existsSync(resumePath)) return;
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    seedAllCustomFonts();
+
+    const originalBytes = new Uint8Array(fs.readFileSync(resumePath));
+    const lines = await detectPageTextLinesWithMuPdf(originalBytes, 1);
+    const bulletLine = lines.find((l) => l.text.includes('Worked on creating'));
+    expect(bulletLine).toBeDefined();
+    expect(bulletLine!.text.startsWith('● ')).toBe(true);
+    expect(bulletLine!.leadingBullet?.char).toBe('●');
+    expect(bulletLine!.fontSizePt).toBe(12);
+
+    const roleLine = lines.find((l) => l.text.includes('Software Development Engineer'));
+    expect(roleLine).toBeDefined();
+
+    const deleteBulletLine = lines.find((l) => l.text.includes('Had complete ownership'));
+    expect(deleteBulletLine).toBeDefined();
+
+    const task = pdfjsLib.getDocument({ data: originalBytes.slice(), useSystemFonts: false });
+    const pdfjsDoc = await task.promise;
+    try {
+      const page = await pdfjsDoc.getPage(1);
+      const vp = page.getViewport({ scale: 1 });
+      const loadedDoc: LoadedPdfDocument = {
+        fileName: 'word-resume.pdf',
+        fileSizeBytes: originalBytes.byteLength,
+        originalBytes,
+        pdfjsDoc: pdfjsDoc as never,
+        pages: [{ id: 'page-1', pageNumber: 1, widthPt: vp.width, heightPt: vp.height, rotation: 0 }],
+        hasEdits: true,
+        dispose: async () => {},
+      };
+
+      const edits: PdfTextEdit[] = [
+        // User omitted bullet while replacing text -> bullet must be preserved
+        {
+          id: 'rep-bullet',
+          pageNumber: 1,
+          lineId: bulletLine!.id,
+          originalLine: bulletLine!,
+          action: 'replace',
+          replacementText: 'Led architecture – €120K — © 2026',
+        },
+        // Non-bulleted line edited to contain all 6 common symbols
+        {
+          id: 'rep-symbols',
+          pageNumber: 1,
+          lineId: roleLine!.id,
+          originalLine: roleLine!,
+          action: 'replace',
+          replacementText: 'Principal Lead ● • – — € ©',
+        },
+        // Deleting a bulleted line must remove both bullet and body
+        {
+          id: 'del-bullet',
+          pageNumber: 1,
+          lineId: deleteBulletLine!.id,
+          originalLine: deleteBulletLine!,
+          action: 'delete',
+          replacementText: '',
+        },
+      ];
+
+      const { bytes } = await exportPdfWithReport(loadedDoc, [], edits);
+      fs.writeFileSync(path.join(OUT_DIR, 'mupdf-resume-bullets-symbols.pdf'), bytes);
+
+      const outPieces = await inspectExportedPieces(bytes, 1);
+
+      // 1. Bullet line kept its original PDF bullet AND drew the replaced body with symbols
+      const atBulletSpot = findPiecesAtSpot(outPieces, bulletLine!, vp.width, vp.height);
+      const bulletSpotText = atBulletSpot.map((p) => p.str).join(' ');
+      expect(bulletSpotText).toContain('●');
+      expect(bulletSpotText).toContain('Led architecture');
+      expect(bulletSpotText).toContain('€120K');
+      expect(bulletSpotText).toContain('©');
+      expect(bulletSpotText).not.toContain('Worked on creating');
+
+      // 2. Symbols line exported cleanly with all 6 symbols
+      const atRoleSpot = findPiecesAtSpot(outPieces, roleLine!, vp.width, vp.height);
+      const roleSpotText = atRoleSpot.map((p) => p.str).join(' ');
+      for (const sym of ['●', '•', '–', '—', '€', '©']) {
+        expect(roleSpotText).toContain(sym);
+      }
+
+      // 3. Deleted bullet line removed both bullet and body
+      const atDeletedSpot = findPiecesAtSpot(outPieces, deleteBulletLine!, vp.width, vp.height);
+      expect(atDeletedSpot).toEqual([]);
+    } finally {
+      await task.destroy();
+    }
+  }, 30000);
 });

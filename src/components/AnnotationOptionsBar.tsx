@@ -19,7 +19,7 @@ import {
   type TextFontFamily,
   type TextStyleConfig,
 } from '../types/annotations';
-import { validateLatinText } from '../utils/latinValidation';
+import { validateEditableText } from '../utils/latinValidation';
 
 interface AnnotationOptionsBarProps {
   activeTool: EditorTool;
@@ -150,7 +150,11 @@ export function AnnotationOptionsBar({
 
     const textValidation =
       selectedAnnotation?.type === 'text' && selectedAnnotation.text.length > 0
-        ? validateLatinText(selectedAnnotation.text)
+        ? validateEditableText(selectedAnnotation.text, {
+            fontFamily: selectedAnnotation.fontFamily,
+            bold: selectedAnnotation.bold,
+            italic: selectedAnnotation.italic,
+          })
         : null;
 
     return (
