@@ -11,7 +11,7 @@ import { ZoomFloatingBar } from './components/ZoomFloatingBar';
 import { exportPdfWithReport, hasEffectiveAnnotations } from './pdf/exporter';
 import { ensureFontLoaded, getFontMeta } from './pdf/fonts';
 import { loadPdfFile } from './pdf/loader';
-import { detectPageTextLines } from './pdf/textLineDetector';
+import { detectPageTextLinesWithMuPdf } from './pdf/mupdfTextEngine';
 import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
 import {
@@ -95,7 +95,7 @@ export function App() {
     if (detectedLinesByPage[currentPage]) return;
 
     let cancelled = false;
-    detectPageTextLines(doc.pdfjsDoc, currentPage)
+    detectPageTextLinesWithMuPdf(doc.originalBytes, currentPage)
       .then((lines) => {
         if (cancelled) return;
         setDetectedLinesByPage((prev) => ({ ...prev, [currentPage]: lines }));

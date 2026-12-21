@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'vitest';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { detectPageTextLines } from './textLineDetector';
+import { detectPageTextLinesWithMuPdf, getMuPdfWasmLoadMs } from './mupdfTextEngine';
 import { exportPdfWithReport } from './exporter';
 import { seedFontBytesCache } from './fonts';
 import type { LoadedPdfDocument } from '../types/pdf';
@@ -51,8 +52,8 @@ function findAtSameSpot(
   );
 }
 
-describe('Option 3 Spike on 6 Real PDFs', () => {
-  it('tests delete and replace on all 6 real PDFs and reports exact results', async () => {
+describe('MuPDF Spike on 6 Real PDFs', () => {
+  it('tests MuPDF detection, redaction, and replace on all 6 real PDFs', async () => {
     if (!fs.existsSync(TEST_DIR)) return;
     fs.mkdirSync(OUT_DIR, { recursive: true });
     seedAllCustomFonts();
@@ -85,12 +86,17 @@ describe('Option 3 Spike on 6 Real PDFs', () => {
       const meta = await pdfjsDoc.getMetadata().catch(() => ({ info: {} }));
 
       try {
-        const lines = await detectPageTextLines(pdfjsDoc as never, 1);
+        const tDetect0 = performance.now();
+        const lines = await detectPageTextLinesWithMuPdf(originalBytes, 1);
+        const detectMs = performance.now() - tDetect0;
+        const pdfjsOrigLines = await detectPageTextLines(pdfjsDoc as never, 1);
         console.log(`\n==================== ${entry.label} (${entry.file}) ====================`);
         console.log(
           `Metadata -> Creator: ${(meta.info as Record<string, unknown>)?.Creator ?? 'n/a'} | Producer: ${(meta.info as Record<string, unknown>)?.Producer ?? 'n/a'}`
         );
-        console.log(`Detected lines on Page 1: ${lines.length}`);
+        console.log(
+          `Detected lines on Page 1: ${lines.length} (MuPDF wasmLoadMs=${getMuPdfWasmLoadMs()?.toFixed(1) ?? 'n/a'}, detectMs=${detectMs.toFixed(1)})`
+        );
 
         if (lines.length === 0) {
           console.log('RESULT: FAIL / UNEDITABLE — 0 text lines detected (image-only scanned PDF).');
@@ -108,7 +114,7 @@ describe('Option 3 Spike on 6 Real PDFs', () => {
         const targetLine = matchedLine;
 
         console.log(
-          `Target [${targetLine.id}]: "${targetLine.text}" | vx=${targetLine.baselineVx.toFixed(1)} vy=${targetLine.baselineVy.toFixed(1)} matchedFont=${targetLine.fontFamily} bold=${targetLine.bold} italic=${targetLine.italic} size=${targetLine.fontSizePt}pt color=${targetLine.color} | detected="${targetLine.detectedFontName}"`
+          `Target [${targetLine.id}]: "${targetLine.text}" | vx=${targetLine.baselineVx.toFixed(1)} vy=${targetLine.baselineVy.toFixed(1)} angle=${targetLine.angleDeg ?? 0}deg matchedFont=${targetLine.fontFamily} bold=${targetLine.bold} italic=${targetLine.italic} size=${targetLine.fontSizePt}pt color=${targetLine.color} | detected="${targetLine.detectedFontName}"`
         );
 
         const page = await pdfjsDoc.getPage(1);
@@ -142,17 +148,19 @@ describe('Option 3 Spike on 6 Real PDFs', () => {
         };
         const delResult = await exportPdfWithReport(loadedDoc, [], [deleteEdit]);
         const slug = entry.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        fs.writeFileSync(path.join(OUT_DIR, `deleted-${slug}.pdf`), delResult.bytes);
+        fs.writeFileSync(path.join(OUT_DIR, `mupdf-deleted-${slug}.pdf`), delResult.bytes);
         const delLines = await inspectExportedLines(delResult.bytes, 1);
         const leftoverAtSpot = findAtSameSpot(delLines, targetLine);
 
-        const otherOriginalLines = lines.filter((l) => l.id !== targetLine.id);
-        const missingNeighbors = otherOriginalLines.filter(
+        const otherPdfJsLines = pdfjsOrigLines.filter(
+          (l) => !findAtSameSpot([l], targetLine)
+        );
+        const missingNeighbors = otherPdfJsLines.filter(
           (orig) => !delLines.some((dl) => dl.text === orig.text)
         );
 
         console.log(
-          `DELETE: matchedOps=${delResult.lineRemovalReports[0]?.matchedOperators} | linesBefore=${lines.length} linesAfter=${delLines.length} | leftoverAtSpot=${leftoverAtSpot ? JSON.stringify(leftoverAtSpot.text) : 'NONE'} | missingNeighbors=${missingNeighbors.length}`,
+          `DELETE (MuPDF): matchedQuads=${delResult.lineRemovalReports[0]?.matchedOperators} | pdfjsLinesBefore=${pdfjsOrigLines.length} after=${delLines.length} | leftoverAtSpot=${leftoverAtSpot ? JSON.stringify(leftoverAtSpot.text) : 'NONE'} | missingNeighbors=${missingNeighbors.length}`,
           missingNeighbors.length > 0 ? missingNeighbors.map((m) => m.text).slice(0, 3) : ''
         );
 
@@ -167,13 +175,17 @@ describe('Option 3 Spike on 6 Real PDFs', () => {
           replacementText: replacement,
         };
         const repResult = await exportPdfWithReport(loadedDoc, [], [replaceEdit]);
-        fs.writeFileSync(path.join(OUT_DIR, `replaced-${slug}.pdf`), repResult.bytes);
+        fs.writeFileSync(path.join(OUT_DIR, `mupdf-replaced-${slug}.pdf`), repResult.bytes);
         const repLines = await inspectExportedLines(repResult.bytes, 1);
         const atSpotAfterReplace = findAtSameSpot(repLines, targetLine);
-        const stillContainsOldInPage = repLines.some((l) => l.text.includes(targetLine.text));
+        const stillContainsTargetExact = repLines.some(
+          (l) =>
+            l.text.includes(targetLine.text) &&
+            !pdfjsOrigLines.some((o) => o.text === l.text && !findAtSameSpot([o], targetLine))
+        );
 
         console.log(
-          `REPLACE: matchedOps=${repResult.lineRemovalReports[0]?.matchedOperators} | textAtSpotAfterReplace=${atSpotAfterReplace ? JSON.stringify(atSpotAfterReplace.text) : 'NONE'} | stillContainsOldInPage=${stillContainsOldInPage} | replacedColor=${atSpotAfterReplace?.color ?? 'n/a'} replacedSize=${atSpotAfterReplace?.fontSizePt ?? 'n/a'}pt`
+          `REPLACE (MuPDF): matchedQuads=${repResult.lineRemovalReports[0]?.matchedOperators} | textAtSpotAfterReplace=${atSpotAfterReplace ? JSON.stringify(atSpotAfterReplace.text) : 'NONE'} | stillContainsEditedTarget=${stillContainsTargetExact} | replacedColor=${atSpotAfterReplace?.color ?? 'n/a'} replacedSize=${atSpotAfterReplace?.fontSizePt ?? 'n/a'}pt`
         );
       } finally {
         await task.destroy();

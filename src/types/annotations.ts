@@ -76,6 +76,10 @@ export interface DetectedPdfLine {
   bold: boolean;
   italic: boolean;
   color: string;
+  /** Counter-clockwise baseline angle in visual degrees (0 = left-to-right, 90 = bottom-to-top). */
+  angleDeg?: number;
+  /** Exact visual-space MuPDF quads ([ulx,uly,urx,ury,llx,lly,lrx,lry]) for precise redaction. */
+  quads?: Array<[number, number, number, number, number, number, number, number]>;
 }
 
 export interface PdfTextEdit {

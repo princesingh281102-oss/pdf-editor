@@ -10,7 +10,7 @@ function productionCspPlugin(): Plugin {
   // connect-src 'self' permits local PDF.js assets/worker/font fetches while blocking external origins.
   const cspDirectives = [
     "default-src 'none'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self' data:",
@@ -83,6 +83,9 @@ export default defineConfig({
     productionCspPlugin(),
     localPdfStandardFontsPlugin(),
   ],
+  optimizeDeps: {
+    exclude: ['mupdf'],
+  },
   build: {
     target: 'es2022',
   },

@@ -13,10 +13,8 @@ import type {
 } from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
 import { validateLatinText } from '../utils/latinValidation';
-import {
-  rewritePageContentForTextEdits,
-  type LineRemovalReport,
-} from './contentStreamRewriter';
+import { type LineRemovalReport } from './contentStreamRewriter';
+import { applyMuPdfRedactions } from './mupdfTextEngine';
 import {
   getVisualPageSize,
   normalizePageRotation,
@@ -101,7 +99,28 @@ export async function exportPdfWithReport(
   }
 
   try {
-    const pdfDoc = await PDFDocument.load(doc.originalBytes);
+    const lineRemovalReports: LineRemovalReport[] = [];
+    let baseBytes = doc.originalBytes;
+
+    // 1a. Remove existing PDF text permanently via MuPDF redactions (no opaque boxes)
+    if (pdfTextEdits.length > 0) {
+      const { redactedBytes, reports } = await applyMuPdfRedactions(
+        doc.originalBytes,
+        pdfTextEdits
+      );
+      baseBytes = redactedBytes;
+      for (let i = 0; i < reports.length; i++) {
+        const rep = reports[i];
+        lineRemovalReports.push({
+          editId: pdfTextEdits[i]?.id ?? rep.lineId,
+          lineText: rep.text,
+          matchedOperators: rep.quadCount,
+          location: rep.removed ? 'page-stream' : 'not-found',
+        });
+      }
+    }
+
+    const pdfDoc = await PDFDocument.load(baseBytes);
     let fontkitRegistered = false;
     const fontCache = new Map<string, PDFFont>();
     const imageCache = new Map<string, PDFImage>();
@@ -157,9 +176,8 @@ export async function exportPdfWithReport(
     };
 
     const pages = pdfDoc.getPages();
-    const lineRemovalReports: LineRemovalReport[] = [];
 
-    // 1. Truly strip targeted existing text lines from content streams
+    // 1b. Draw replacement text for edited lines on the redacted pages
     if (pdfTextEdits.length > 0) {
       const editsByPage = new Map<number, PdfTextEdit[]>();
       for (const edit of pdfTextEdits) {
@@ -170,9 +188,6 @@ export async function exportPdfWithReport(
 
       for (const [pageNumber, pageEdits] of editsByPage) {
         const pageIndex = pageNumber - 1;
-        const reports = rewritePageContentForTextEdits(pdfDoc, pageIndex, pageEdits);
-        lineRemovalReports.push(...reports);
-
         const pdfPage = pages[pageIndex];
         if (!pdfPage) continue;
         const cropBox = pdfPage.getCropBox();
@@ -198,7 +213,7 @@ export async function exportPdfWithReport(
             size: line.fontSizePt,
             font,
             color: rgb(r, g, b),
-            rotate: degrees(rotation),
+            rotate: degrees(rotation + (line.angleDeg ?? 0)),
           });
         }
       }
