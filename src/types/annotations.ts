@@ -1,4 +1,4 @@
-export type EditorTool = 'select' | 'text' | 'signature';
+export type EditorTool = 'select' | 'text' | 'signature' | 'edit-text';
 
 export type TextFontFamily =
   | 'Helvetica'
@@ -59,6 +59,33 @@ export interface SignatureAnnotation extends SignatureAsset {
 }
 
 export type PageAnnotation = TextAnnotation | SignatureAnnotation;
+
+export interface DetectedPdfLine {
+  id: string;
+  pageNumber: number;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  baselineVx: number;
+  baselineVy: number;
+  fontSizePt: number;
+  detectedFontName: string;
+  fontFamily: TextFontFamily;
+  bold: boolean;
+  italic: boolean;
+  color: string;
+}
+
+export interface PdfTextEdit {
+  id: string;
+  pageNumber: number;
+  lineId: string;
+  originalLine: DetectedPdfLine;
+  action: 'delete' | 'replace';
+  replacementText: string;
+}
 
 export const DEFAULT_TEXT_STYLE: TextStyleConfig = {
   fontFamily: 'Helvetica',

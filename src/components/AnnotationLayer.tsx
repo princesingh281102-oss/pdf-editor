@@ -11,8 +11,10 @@ import {
   TEXT_LINE_HEIGHT_FACTOR,
 } from '../pdf/coordinates';
 import type {
+  DetectedPdfLine,
   EditorTool,
   PageAnnotation,
+  PdfTextEdit,
   SignatureAsset,
   TextAnnotation,
   TextStyleConfig,
@@ -38,6 +40,10 @@ interface AnnotationLayerProps {
   onPreviewAnnotations: (next: PageAnnotation[]) => void;
   onCommitSnapshot: (before: PageAnnotation[], after: PageAnnotation[]) => void;
   onDeleteAnnotation: (id: string) => void;
+  detectedLines: DetectedPdfLine[];
+  pdfTextEdits: PdfTextEdit[];
+  selectedPdfLineId: string | null;
+  onSelectPdfLine: (line: DetectedPdfLine | null) => void;
 }
 
 type DragInteraction =
@@ -117,6 +123,10 @@ export function AnnotationLayer({
   onPreviewAnnotations,
   onCommitSnapshot,
   onDeleteAnnotation,
+  detectedLines,
+  pdfTextEdits,
+  selectedPdfLineId,
+  onSelectPdfLine,
 }: AnnotationLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragInteraction | null>(null);
@@ -197,6 +207,11 @@ export function AnnotationLayer({
         },
         'select'
       );
+      return;
+    }
+
+    if (activeTool === 'edit-text') {
+      onSelectPdfLine(null);
       return;
     }
 
@@ -435,6 +450,85 @@ export function AnnotationLayer({
       className={`absolute inset-0 z-10 select-none ${cursorClass}`}
       data-annotation-layer={page.pageNumber}
     >
+      {/* Existing PDF text lines (clickable when Edit text tool is active) */}
+      {(activeTool === 'edit-text' ? detectedLines : []).map((line) => {
+        const edit = pdfTextEdits.find((e) => e.lineId === line.id);
+        const isLineSelected = selectedPdfLineId === line.id;
+        return (
+          <button
+            key={line.id}
+            type="button"
+            data-pdf-line-id={line.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectPdfLine(line);
+            }}
+            title={line.text}
+            style={{
+              left: `${line.x * displayWidth}px`,
+              top: `${line.y * displayHeight}px`,
+              width: `${Math.max(16, line.width * displayWidth)}px`,
+              height: `${Math.max(14, line.height * displayHeight)}px`,
+            }}
+            className={`absolute cursor-pointer rounded-[2px] text-left transition ${
+              edit?.action === 'delete'
+                ? 'bg-red-500/20 ring-2 ring-red-600'
+                : edit?.action === 'replace'
+                  ? 'bg-emerald-500/20 ring-2 ring-emerald-600'
+                  : isLineSelected
+                    ? 'bg-[#FFC233]/25 ring-2 ring-[#FFC233]'
+                    : 'bg-[#2B2A6F]/[0.04] ring-1 ring-[#2B2A6F]/25 hover:bg-[#FFC233]/20 hover:ring-[#2B2A6F]/70'
+            }`}
+          >
+            {edit && (
+              <span
+                className={`pointer-events-none absolute -top-5 left-0 rounded px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow ${
+                  edit.action === 'delete' ? 'bg-red-600' : 'bg-emerald-700'
+                }`}
+              >
+                {edit.action === 'delete'
+                  ? 'Delete on export'
+                  : `→ ${edit.replacementText}`}
+              </span>
+            )}
+          </button>
+        );
+      })}
+
+      {/* Show markers for edited PDF lines even when switched back to Select */}
+      {activeTool !== 'edit-text' &&
+        pdfTextEdits
+          .filter((e) => e.pageNumber === page.pageNumber)
+          .map((edit) => {
+            const line = edit.originalLine;
+            return (
+              <div
+                key={edit.id}
+                style={{
+                  left: `${line.x * displayWidth}px`,
+                  top: `${line.y * displayHeight}px`,
+                  width: `${Math.max(16, line.width * displayWidth)}px`,
+                  height: `${Math.max(14, line.height * displayHeight)}px`,
+                }}
+                className={`pointer-events-none absolute rounded-[2px] ${
+                  edit.action === 'delete'
+                    ? 'bg-red-500/15 ring-1 ring-red-600'
+                    : 'bg-emerald-500/15 ring-1 ring-emerald-600'
+                }`}
+              >
+                <span
+                  className={`absolute -top-5 left-0 rounded px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow ${
+                    edit.action === 'delete' ? 'bg-red-600' : 'bg-emerald-700'
+                  }`}
+                >
+                  {edit.action === 'delete'
+                    ? 'Delete on export'
+                    : `→ ${edit.replacementText}`}
+                </span>
+              </div>
+            );
+          })}
+
       {annotations.map((ann) => {
         const isSelected = selectedId === ann.id;
         const isEditing = editingTextId === ann.id;

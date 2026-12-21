@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type {
+  DetectedPdfLine,
   EditorTool,
   PageAnnotation,
+  PdfTextEdit,
   SignatureAsset,
   TextStyleConfig,
 } from '../types/annotations';
@@ -31,6 +33,10 @@ interface PdfViewportProps {
   onPreviewAnnotations: (next: PageAnnotation[]) => void;
   onCommitSnapshot: (before: PageAnnotation[], after: PageAnnotation[]) => void;
   onDeleteAnnotation: (id: string) => void;
+  detectedLinesByPage: Record<number, DetectedPdfLine[]>;
+  pdfTextEdits: PdfTextEdit[];
+  selectedPdfLineId: string | null;
+  onSelectPdfLine: (line: DetectedPdfLine | null) => void;
 }
 
 function clampScale(value: number): number {
@@ -59,6 +65,10 @@ export function PdfViewport({
   onPreviewAnnotations,
   onCommitSnapshot,
   onDeleteAnnotation,
+  detectedLinesByPage,
+  pdfTextEdits,
+  selectedPdfLineId,
+  onSelectPdfLine,
 }: PdfViewportProps) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
@@ -201,6 +211,10 @@ export function PdfViewport({
             onPreviewAnnotations={onPreviewAnnotations}
             onCommitSnapshot={onCommitSnapshot}
             onDeleteAnnotation={onDeleteAnnotation}
+            detectedLines={detectedLinesByPage[page.pageNumber] ?? []}
+            pdfTextEdits={pdfTextEdits}
+            selectedPdfLineId={selectedPdfLineId}
+            onSelectPdfLine={onSelectPdfLine}
           />
         ))}
       </div>

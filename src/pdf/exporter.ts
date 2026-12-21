@@ -6,9 +6,17 @@ import {
   type PDFFont,
   type PDFImage,
 } from 'pdf-lib';
-import type { PageAnnotation, TextFontFamily } from '../types/annotations';
+import type {
+  PageAnnotation,
+  PdfTextEdit,
+  TextFontFamily,
+} from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
 import { validateLatinText } from '../utils/latinValidation';
+import {
+  rewritePageContentForTextEdits,
+  type LineRemovalReport,
+} from './contentStreamRewriter';
 import {
   getVisualPageSize,
   normalizePageRotation,
@@ -44,22 +52,28 @@ function resolveStandardFont(
   return StandardFonts.Helvetica;
 }
 
-export function hasEffectiveAnnotations(annotations: PageAnnotation[]): boolean {
+export function hasEffectiveAnnotations(
+  annotations: PageAnnotation[],
+  pdfTextEdits: PdfTextEdit[] = []
+): boolean {
+  if (pdfTextEdits.length > 0) return true;
   return annotations.some(
     (ann) => ann.type === 'signature' || (ann.type === 'text' && ann.text.length > 0)
   );
 }
 
-/**
- * Exports the PDF bytes for download.
- * When no edits have been made, returns the exact original file bytes untouched.
- */
-export async function exportPdfBytes(
+export interface ExportResult {
+  bytes: Uint8Array;
+  lineRemovalReports: LineRemovalReport[];
+}
+
+export async function exportPdfWithReport(
   doc: LoadedPdfDocument,
-  annotations: PageAnnotation[] = []
-): Promise<Uint8Array> {
-  if (!doc.hasEdits && !hasEffectiveAnnotations(annotations)) {
-    return doc.originalBytes;
+  annotations: PageAnnotation[] = [],
+  pdfTextEdits: PdfTextEdit[] = []
+): Promise<ExportResult> {
+  if (!doc.hasEdits && !hasEffectiveAnnotations(annotations, pdfTextEdits)) {
+    return { bytes: doc.originalBytes, lineRemovalReports: [] };
   }
 
   for (const ann of annotations) {
@@ -69,6 +83,18 @@ export async function exportPdfBytes(
         throw new PdfAppError(
           'UNSUPPORTED_CHARACTERS',
           validation.message ?? 'Unsupported characters in text annotation.'
+        );
+      }
+    }
+  }
+
+  for (const edit of pdfTextEdits) {
+    if (edit.action === 'replace' && edit.replacementText.length > 0) {
+      const validation = validateLatinText(edit.replacementText);
+      if (!validation.valid) {
+        throw new PdfAppError(
+          'UNSUPPORTED_CHARACTERS',
+          validation.message ?? 'Unsupported characters in replacement text.'
         );
       }
     }
@@ -131,7 +157,54 @@ export async function exportPdfBytes(
     };
 
     const pages = pdfDoc.getPages();
+    const lineRemovalReports: LineRemovalReport[] = [];
 
+    // 1. Truly strip targeted existing text lines from content streams
+    if (pdfTextEdits.length > 0) {
+      const editsByPage = new Map<number, PdfTextEdit[]>();
+      for (const edit of pdfTextEdits) {
+        const list = editsByPage.get(edit.pageNumber) ?? [];
+        list.push(edit);
+        editsByPage.set(edit.pageNumber, list);
+      }
+
+      for (const [pageNumber, pageEdits] of editsByPage) {
+        const pageIndex = pageNumber - 1;
+        const reports = rewritePageContentForTextEdits(pdfDoc, pageIndex, pageEdits);
+        lineRemovalReports.push(...reports);
+
+        const pdfPage = pages[pageIndex];
+        if (!pdfPage) continue;
+        const cropBox = pdfPage.getCropBox();
+        const rotation = normalizePageRotation(pdfPage.getRotation().angle);
+
+        for (const edit of pageEdits) {
+          if (edit.action !== 'replace' || edit.replacementText.length === 0) {
+            continue;
+          }
+          const line = edit.originalLine;
+          const font = await getFont(line.fontFamily, line.bold, line.italic);
+          const { r, g, b } = parseHexColor(line.color);
+          const anchor = visualPointToPdfPoint(
+            cropBox,
+            rotation,
+            line.baselineVx,
+            line.baselineVy
+          );
+
+          pdfPage.drawText(edit.replacementText, {
+            x: anchor.x,
+            y: anchor.y,
+            size: line.fontSizePt,
+            font,
+            color: rgb(r, g, b),
+            rotate: degrees(rotation),
+          });
+        }
+      }
+    }
+
+    // 2. Apply user-added annotations
     for (const ann of annotations) {
       const pdfPage = pages[ann.pageNumber - 1];
       if (!pdfPage) continue;
@@ -190,10 +263,24 @@ export async function exportPdfBytes(
       }
     }
 
-    return await pdfDoc.save();
+    const bytes = await pdfDoc.save();
+    return { bytes, lineRemovalReports };
   } catch (err) {
     if (err instanceof PdfAppError) throw err;
     const message = err instanceof Error ? err.message : 'Unknown export error';
     throw new PdfAppError('EXPORT_FAILED', `Could not export PDF: ${message}`);
   }
+}
+
+/**
+ * Exports the PDF bytes for download.
+ * When no edits have been made, returns the exact original file bytes untouched.
+ */
+export async function exportPdfBytes(
+  doc: LoadedPdfDocument,
+  annotations: PageAnnotation[] = [],
+  pdfTextEdits: PdfTextEdit[] = []
+): Promise<Uint8Array> {
+  const res = await exportPdfWithReport(doc, annotations, pdfTextEdits);
+  return res.bytes;
 }

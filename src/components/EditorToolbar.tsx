@@ -1,4 +1,4 @@
-import { MousePointer2, PenLine, Redo2, Type, Undo2 } from 'lucide-react';
+import { FilePenLine, MousePointer2, PenLine, Redo2, Type, Undo2 } from 'lucide-react';
 import type { EditorTool } from '../types/annotations';
 
 interface EditorToolbarProps {
@@ -18,10 +18,16 @@ export function EditorToolbar({
   onUndo,
   onRedo,
 }: EditorToolbarProps) {
-  const tools: Array<{ id: EditorTool; label: string; icon: typeof MousePointer2 }> = [
+  const tools: Array<{
+    id: EditorTool;
+    label: string;
+    mobileLabel?: string;
+    icon: typeof MousePointer2;
+  }> = [
     { id: 'select', label: 'Select', icon: MousePointer2 },
     { id: 'text', label: 'Text', icon: Type },
-    { id: 'signature', label: 'Signature', icon: PenLine },
+    { id: 'edit-text', label: 'Edit text', mobileLabel: 'Edit', icon: FilePenLine },
+    { id: 'signature', label: 'Signature', mobileLabel: 'Sign', icon: PenLine },
   ];
 
   return (
@@ -38,14 +44,22 @@ export function EditorToolbar({
             type="button"
             onClick={() => onSelectTool(tool.id)}
             aria-pressed={isActive}
-            className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:px-4 sm:text-sm ${
+            aria-label={tool.label}
+            className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:gap-1.5 sm:px-3.5 sm:text-sm ${
               isActive
                 ? 'bg-[#FFC233] text-[#14132E]'
                 : 'bg-[#F4F4FC] text-[#2B2A6F] hover:bg-[#E7E6F8]'
             }`}
           >
             <Icon className="h-4 w-4 shrink-0" />
-            <span>{tool.label}</span>
+            {tool.mobileLabel ? (
+              <>
+                <span className="sm:hidden">{tool.mobileLabel}</span>
+                <span className="hidden sm:inline">{tool.label}</span>
+              </>
+            ) : (
+              <span>{tool.label}</span>
+            )}
           </button>
         );
       })}
@@ -61,7 +75,7 @@ export function EditorToolbar({
         disabled={!canUndo}
         aria-label="Undo"
         title="Undo (Ctrl+Z)"
-        className="inline-flex min-h-11 min-w-10 items-center justify-center rounded-xl text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:opacity-35 sm:min-w-11"
+        className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-xl text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:opacity-35 sm:min-w-11"
       >
         <Undo2 className="h-4 w-4" />
       </button>
@@ -72,7 +86,7 @@ export function EditorToolbar({
         disabled={!canRedo}
         aria-label="Redo"
         title="Redo (Ctrl+Shift+Z)"
-        className="inline-flex min-h-11 min-w-10 items-center justify-center rounded-xl text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:opacity-35 sm:min-w-11"
+        className="inline-flex min-h-11 min-w-9 items-center justify-center rounded-xl text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] disabled:opacity-35 sm:min-w-11"
       >
         <Redo2 className="h-4 w-4" />
       </button>

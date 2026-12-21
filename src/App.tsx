@@ -8,15 +8,18 @@ import { SignatureModal } from './components/SignatureModal';
 import { StatusBanner } from './components/StatusBanner';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
 import { ZoomFloatingBar } from './components/ZoomFloatingBar';
-import { exportPdfBytes, hasEffectiveAnnotations } from './pdf/exporter';
+import { exportPdfWithReport, hasEffectiveAnnotations } from './pdf/exporter';
 import { ensureFontLoaded, getFontMeta } from './pdf/fonts';
 import { loadPdfFile } from './pdf/loader';
+import { detectPageTextLines } from './pdf/textLineDetector';
 import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
 import {
   DEFAULT_TEXT_STYLE,
+  type DetectedPdfLine,
   type EditorTool,
   type PageAnnotation,
+  type PdfTextEdit,
   type SignatureAsset,
   type TextStyleConfig,
 } from './types/annotations';
@@ -71,6 +74,43 @@ export function App() {
   const [isFontLoading, setIsFontLoading] = useState(false);
   const [pendingSignature, setPendingSignature] = useState<SignatureAsset | null>(null);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+
+  const [detectedLinesByPage, setDetectedLinesByPage] = useState<
+    Record<number, DetectedPdfLine[]>
+  >({});
+  const [pdfTextEdits, setPdfTextEdits] = useState<PdfTextEdit[]>([]);
+  const [selectedPdfLine, setSelectedPdfLine] = useState<DetectedPdfLine | null>(null);
+
+  const selectedPdfLineEdit = useMemo(
+    () =>
+      selectedPdfLine
+        ? (pdfTextEdits.find((e) => e.lineId === selectedPdfLine.id) ?? null)
+        : null,
+    [pdfTextEdits, selectedPdfLine]
+  );
+
+  // Lazily detect existing PDF text lines on the current page when Edit text tool is active
+  useEffect(() => {
+    if (!doc || activeTool !== 'edit-text') return;
+    if (detectedLinesByPage[currentPage]) return;
+
+    let cancelled = false;
+    detectPageTextLines(doc.pdfjsDoc, currentPage)
+      .then((lines) => {
+        if (cancelled) return;
+        setDetectedLinesByPage((prev) => ({ ...prev, [currentPage]: lines }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBannerError(
+          err instanceof Error ? err.message : 'Failed to inspect page text lines.'
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, activeTool, currentPage, detectedLinesByPage]);
 
   const selectedAnnotation = useMemo(
     () => annotations.find((a) => a.id === selectedId) ?? null,
@@ -200,6 +240,9 @@ export function App() {
         setScrollToPageRequest(null);
 
         resetHistory([]);
+        setDetectedLinesByPage({});
+        setPdfTextEdits([]);
+        setSelectedPdfLine(null);
         setActiveTool('select');
         setSelectedId(null);
         setEditingTextId(null);
@@ -263,6 +306,9 @@ export function App() {
   const handleSelectTool = useCallback(
     (tool: EditorTool) => {
       setEditingTextId(null);
+      if (tool !== 'edit-text') {
+        setSelectedPdfLine(null);
+      }
       if (tool === 'signature') {
         setSelectedId(null);
         if (!pendingSignature || activeTool === 'signature') {
@@ -271,13 +317,58 @@ export function App() {
         setActiveTool('signature');
         return;
       }
-      if (tool === 'text') {
+      if (tool === 'text' || tool === 'edit-text') {
         setSelectedId(null);
       }
       setActiveTool(tool);
     },
     [activeTool, pendingSignature]
   );
+
+  const handleReplacePdfLine = useCallback(
+    (line: DetectedPdfLine, newText: string) => {
+      ensureFontLoaded(line.fontFamily, line.bold, line.italic).catch(() => {});
+      setPdfTextEdits((prev) => {
+        const filtered = prev.filter((e) => e.lineId !== line.id);
+        return [
+          ...filtered,
+          {
+            id: `edit-${line.id}`,
+            pageNumber: line.pageNumber,
+            lineId: line.id,
+            originalLine: line,
+            action: 'replace',
+            replacementText: newText,
+          },
+        ];
+      });
+      setSelectedPdfLine(null);
+    },
+    []
+  );
+
+  const handleDeletePdfLine = useCallback((line: DetectedPdfLine) => {
+    setPdfTextEdits((prev) => {
+      const filtered = prev.filter((e) => e.lineId !== line.id);
+      return [
+        ...filtered,
+        {
+          id: `edit-${line.id}`,
+          pageNumber: line.pageNumber,
+          lineId: line.id,
+          originalLine: line,
+          action: 'delete',
+          replacementText: '',
+        },
+      ];
+    });
+    setSelectedPdfLine(null);
+  }, []);
+
+  const handleRevertPdfLine = useCallback((lineId: string) => {
+    setPdfTextEdits((prev) => prev.filter((e) => e.lineId !== lineId));
+    setSelectedPdfLine(null);
+  }, []);
 
   const handleAddAnnotation = useCallback(
     (ann: PageAnnotation, nextTool?: EditorTool) => {
@@ -345,8 +436,19 @@ export function App() {
     setIsExporting(true);
     setBannerError(null);
     try {
-      const bytes = await exportPdfBytes(doc, annotations);
-      const hasEdits = doc.hasEdits || hasEffectiveAnnotations(annotations);
+      const { bytes, lineRemovalReports } = await exportPdfWithReport(
+        doc,
+        annotations,
+        pdfTextEdits
+      );
+      const unremoved = lineRemovalReports.filter((r) => r.location === 'not-found');
+      if (unremoved.length > 0) {
+        setWarningMessage(
+          `Could not locate content-stream text operators for ${unremoved.length} edited line(s); original text may remain.`
+        );
+      }
+      const hasEdits =
+        doc.hasEdits || hasEffectiveAnnotations(annotations, pdfTextEdits);
       const outputName = buildOutputFileName(doc.fileName, hasEdits);
       triggerPdfDownload(bytes, outputName);
     } catch (err) {
@@ -356,7 +458,7 @@ export function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [doc, annotations]);
+  }, [doc, annotations, pdfTextEdits]);
 
   const handleEditorDragOver = (e: DragEvent<HTMLDivElement>) => {
     if (!e.dataTransfer.types.includes('Files')) return;
@@ -425,11 +527,21 @@ export function App() {
         textDefaults={textDefaults}
         pendingSignature={pendingSignature}
         isFontLoading={isFontLoading}
+        selectedPdfLine={selectedPdfLine}
+        selectedPdfLineEdit={selectedPdfLineEdit}
+        currentPageHasDetectedText={
+          detectedLinesByPage[currentPage]
+            ? detectedLinesByPage[currentPage].length > 0
+            : null
+        }
         onUpdateTextStyle={handleUpdateTextStyle}
         onOpenSignatureModal={() => setIsSignatureModalOpen(true)}
         onDeleteSelected={() => {
           if (selectedId) handleDeleteAnnotation(selectedId);
         }}
+        onReplacePdfLine={handleReplacePdfLine}
+        onDeletePdfLine={handleDeletePdfLine}
+        onRevertPdfLine={handleRevertPdfLine}
       />
 
       {bannerError && (
@@ -481,6 +593,10 @@ export function App() {
           onPreviewAnnotations={replaceAnnotations}
           onCommitSnapshot={commitFromSnapshot}
           onDeleteAnnotation={handleDeleteAnnotation}
+          detectedLinesByPage={detectedLinesByPage}
+          pdfTextEdits={pdfTextEdits}
+          selectedPdfLineId={selectedPdfLine?.id ?? null}
+          onSelectPdfLine={setSelectedPdfLine}
         />
 
         <EditorToolbar

@@ -74,6 +74,33 @@ export function visualPointToPdfPoint(
 }
 
 /**
+ * Inverse of visualPointToPdfPoint: maps raw PDF user-space point (pdfX, pdfY)
+ * into unzoomed visual top-left coordinates (vx, vy).
+ */
+export function pdfPointToVisualPoint(
+  cropBox: PdfBox,
+  rotation: PageRotation,
+  pdfX: number,
+  pdfY: number
+): { vx: number; vy: number } {
+  const rx = pdfX - cropBox.x;
+  const ry = pdfY - cropBox.y;
+  const { width: boxW, height: boxH } = cropBox;
+
+  switch (rotation) {
+    case 90:
+      return { vx: ry, vy: rx };
+    case 180:
+      return { vx: boxW - rx, vy: ry };
+    case 270:
+      return { vx: boxH - ry, vy: boxW - rx };
+    case 0:
+    default:
+      return { vx: rx, vy: boxH - ry };
+  }
+}
+
+/**
  * Computes raw pdf-lib drawImage / drawRectangle origin and rotation angle
  * for a visual rectangle with top-left (vx, vy) and size (vw, vh).
  */

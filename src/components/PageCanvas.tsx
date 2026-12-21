@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { PageMeta } from '../types/pdf';
 import type {
+  DetectedPdfLine,
   EditorTool,
   PageAnnotation,
+  PdfTextEdit,
   SignatureAsset,
   TextStyleConfig,
 } from '../types/annotations';
@@ -29,6 +31,10 @@ interface PageCanvasProps {
   onPreviewAnnotations: (next: PageAnnotation[]) => void;
   onCommitSnapshot: (before: PageAnnotation[], after: PageAnnotation[]) => void;
   onDeleteAnnotation: (id: string) => void;
+  detectedLines: DetectedPdfLine[];
+  pdfTextEdits: PdfTextEdit[];
+  selectedPdfLineId: string | null;
+  onSelectPdfLine: (line: DetectedPdfLine | null) => void;
 }
 
 export function PageCanvas({
@@ -50,6 +56,10 @@ export function PageCanvas({
   onPreviewAnnotations,
   onCommitSnapshot,
   onDeleteAnnotation,
+  detectedLines,
+  pdfTextEdits,
+  selectedPdfLineId,
+  onSelectPdfLine,
 }: PageCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -150,6 +160,10 @@ export function PageCanvas({
         onPreviewAnnotations={onPreviewAnnotations}
         onCommitSnapshot={onCommitSnapshot}
         onDeleteAnnotation={onDeleteAnnotation}
+        detectedLines={detectedLines}
+        pdfTextEdits={pdfTextEdits}
+        selectedPdfLineId={selectedPdfLineId}
+        onSelectPdfLine={onSelectPdfLine}
       />
       {renderError && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-red-50/90 p-4 text-center text-xs text-red-800">
