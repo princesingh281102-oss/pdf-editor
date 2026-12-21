@@ -13,8 +13,15 @@ import type {
 } from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
 import { validateLatinText } from '../utils/latinValidation';
-import { type LineRemovalReport } from './contentStreamRewriter';
 import { applyMuPdfRedactions } from './mupdfTextEngine';
+
+export interface LineRemovalReport {
+  editId: string;
+  lineText: string;
+  matchedOperators: number;
+  location: 'page-stream' | 'not-found';
+  note?: string;
+}
 import {
   getVisualPageSize,
   normalizePageRotation,

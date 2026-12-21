@@ -56,16 +56,57 @@ export function App() {
   const isSidebarOpen = isDesktop ? true : isMobileDrawerOpen;
 
   const {
-    present: annotations,
+    present: historyDoc,
     canUndo,
     canRedo,
-    commit: commitAnnotations,
-    replacePresent: replaceAnnotations,
-    commitFromSnapshot,
+    commit: commitHistory,
+    replacePresent: replaceHistory,
+    commitFromSnapshot: commitHistoryFromSnapshot,
     undo,
     redo,
     reset: resetHistory,
-  } = useHistory<PageAnnotation[]>([]);
+  } = useHistory<{ annotations: PageAnnotation[]; pdfTextEdits: PdfTextEdit[] }>({
+    annotations: [],
+    pdfTextEdits: [],
+  });
+
+  const annotations = historyDoc.annotations;
+  const pdfTextEdits = historyDoc.pdfTextEdits;
+  const pdfTextEditsRef = useRef(pdfTextEdits);
+  pdfTextEditsRef.current = pdfTextEdits;
+
+  const commitAnnotations = useCallback(
+    (nextOrUpdater: PageAnnotation[] | ((prev: PageAnnotation[]) => PageAnnotation[])) => {
+      commitHistory((prev) => {
+        const nextAnns =
+          typeof nextOrUpdater === 'function' ? nextOrUpdater(prev.annotations) : nextOrUpdater;
+        if (Object.is(nextAnns, prev.annotations)) return prev;
+        return { ...prev, annotations: nextAnns };
+      });
+    },
+    [commitHistory]
+  );
+
+  const replaceAnnotations = useCallback(
+    (nextAnns: PageAnnotation[]) => {
+      replaceHistory((prev) =>
+        Object.is(nextAnns, prev.annotations) ? prev : { ...prev, annotations: nextAnns }
+      );
+    },
+    [replaceHistory]
+  );
+
+  const commitFromSnapshot = useCallback(
+    (before: PageAnnotation[], after: PageAnnotation[]) => {
+      if (Object.is(before, after)) return;
+      const edits = pdfTextEditsRef.current;
+      commitHistoryFromSnapshot(
+        { annotations: before, pdfTextEdits: edits },
+        { annotations: after, pdfTextEdits: edits }
+      );
+    },
+    [commitHistoryFromSnapshot]
+  );
 
   const [activeTool, setActiveTool] = useState<EditorTool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -78,7 +119,8 @@ export function App() {
   const [detectedLinesByPage, setDetectedLinesByPage] = useState<
     Record<number, DetectedPdfLine[]>
   >({});
-  const [pdfTextEdits, setPdfTextEdits] = useState<PdfTextEdit[]>([]);
+  const [isLoadingMuPdf, setIsLoadingMuPdf] = useState(false);
+  const [muPdfLoadError, setMuPdfLoadError] = useState<string | null>(null);
   const [selectedPdfLine, setSelectedPdfLine] = useState<DetectedPdfLine | null>(null);
 
   const selectedPdfLineEdit = useMemo(
@@ -89,12 +131,19 @@ export function App() {
     [pdfTextEdits, selectedPdfLine]
   );
 
-  // Lazily detect existing PDF text lines on the current page when Edit text tool is active
+  // Lazily load MuPDF WASM and detect existing text lines when Edit text tool is active
   useEffect(() => {
     if (!doc || activeTool !== 'edit-text') return;
-    if (detectedLinesByPage[currentPage]) return;
+    if (detectedLinesByPage[currentPage]) {
+      setIsLoadingMuPdf(false);
+      setMuPdfLoadError(null);
+      return;
+    }
 
     let cancelled = false;
+    setIsLoadingMuPdf(true);
+    setMuPdfLoadError(null);
+
     detectPageTextLinesWithMuPdf(doc.originalBytes, currentPage)
       .then((lines) => {
         if (cancelled) return;
@@ -102,9 +151,16 @@ export function App() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setBannerError(
-          err instanceof Error ? err.message : 'Failed to inspect page text lines.'
-        );
+        const msg =
+          err instanceof Error && err.message
+            ? `Failed to load text editor: ${err.message}`
+            : 'Failed to load the MuPDF text editor. Please reload and try again.';
+        setMuPdfLoadError(msg);
+        setBannerError(msg);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setIsLoadingMuPdf(false);
       });
 
     return () => {
@@ -181,6 +237,10 @@ export function App() {
           setIsSignatureModalOpen(false);
           return;
         }
+        if (selectedPdfLine) {
+          setSelectedPdfLine(null);
+          return;
+        }
         if (!isTextInput) {
           setSelectedId(null);
           setActiveTool('select');
@@ -215,7 +275,7 @@ export function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [doc, isSignatureModalOpen, selectedId, undo, redo, handleDeleteAnnotation]);
+  }, [doc, isSignatureModalOpen, selectedPdfLine, selectedId, undo, redo, handleDeleteAnnotation]);
 
   const handleOpenFile = useCallback(
     async (file: File) => {
@@ -239,9 +299,9 @@ export function App() {
         setCustomScale(1);
         setScrollToPageRequest(null);
 
-        resetHistory([]);
+        resetHistory({ annotations: [], pdfTextEdits: [] });
         setDetectedLinesByPage({});
-        setPdfTextEdits([]);
+        setMuPdfLoadError(null);
         setSelectedPdfLine(null);
         setActiveTool('select');
         setSelectedId(null);
@@ -328,47 +388,62 @@ export function App() {
   const handleReplacePdfLine = useCallback(
     (line: DetectedPdfLine, newText: string) => {
       ensureFontLoaded(line.fontFamily, line.bold, line.italic).catch(() => {});
-      setPdfTextEdits((prev) => {
-        const filtered = prev.filter((e) => e.lineId !== line.id);
-        return [
-          ...filtered,
-          {
-            id: `edit-${line.id}`,
-            pageNumber: line.pageNumber,
-            lineId: line.id,
-            originalLine: line,
-            action: 'replace',
-            replacementText: newText,
-          },
-        ];
+      commitHistory((prev) => {
+        const filtered = prev.pdfTextEdits.filter((e) => e.lineId !== line.id);
+        return {
+          ...prev,
+          pdfTextEdits: [
+            ...filtered,
+            {
+              id: `edit-${line.id}`,
+              pageNumber: line.pageNumber,
+              lineId: line.id,
+              originalLine: line,
+              action: 'replace',
+              replacementText: newText,
+            },
+          ],
+        };
       });
       setSelectedPdfLine(null);
     },
-    []
+    [commitHistory]
   );
 
-  const handleDeletePdfLine = useCallback((line: DetectedPdfLine) => {
-    setPdfTextEdits((prev) => {
-      const filtered = prev.filter((e) => e.lineId !== line.id);
-      return [
-        ...filtered,
-        {
-          id: `edit-${line.id}`,
-          pageNumber: line.pageNumber,
-          lineId: line.id,
-          originalLine: line,
-          action: 'delete',
-          replacementText: '',
-        },
-      ];
-    });
-    setSelectedPdfLine(null);
-  }, []);
+  const handleDeletePdfLine = useCallback(
+    (line: DetectedPdfLine) => {
+      commitHistory((prev) => {
+        const filtered = prev.pdfTextEdits.filter((e) => e.lineId !== line.id);
+        return {
+          ...prev,
+          pdfTextEdits: [
+            ...filtered,
+            {
+              id: `edit-${line.id}`,
+              pageNumber: line.pageNumber,
+              lineId: line.id,
+              originalLine: line,
+              action: 'delete',
+              replacementText: '',
+            },
+          ],
+        };
+      });
+      setSelectedPdfLine(null);
+    },
+    [commitHistory]
+  );
 
-  const handleRevertPdfLine = useCallback((lineId: string) => {
-    setPdfTextEdits((prev) => prev.filter((e) => e.lineId !== lineId));
-    setSelectedPdfLine(null);
-  }, []);
+  const handleRevertPdfLine = useCallback(
+    (lineId: string) => {
+      commitHistory((prev) => ({
+        ...prev,
+        pdfTextEdits: prev.pdfTextEdits.filter((e) => e.lineId !== lineId),
+      }));
+      setSelectedPdfLine(null);
+    },
+    [commitHistory]
+  );
 
   const handleAddAnnotation = useCallback(
     (ann: PageAnnotation, nextTool?: EditorTool) => {
@@ -527,6 +602,8 @@ export function App() {
         textDefaults={textDefaults}
         pendingSignature={pendingSignature}
         isFontLoading={isFontLoading}
+        isLoadingMuPdf={isLoadingMuPdf}
+        muPdfLoadError={muPdfLoadError}
         selectedPdfLine={selectedPdfLine}
         selectedPdfLineEdit={selectedPdfLineEdit}
         currentPageHasDetectedText={
@@ -539,8 +616,6 @@ export function App() {
         onDeleteSelected={() => {
           if (selectedId) handleDeleteAnnotation(selectedId);
         }}
-        onReplacePdfLine={handleReplacePdfLine}
-        onDeletePdfLine={handleDeletePdfLine}
         onRevertPdfLine={handleRevertPdfLine}
       />
 
@@ -597,6 +672,9 @@ export function App() {
           pdfTextEdits={pdfTextEdits}
           selectedPdfLineId={selectedPdfLine?.id ?? null}
           onSelectPdfLine={setSelectedPdfLine}
+          onReplacePdfLine={handleReplacePdfLine}
+          onDeletePdfLine={handleDeletePdfLine}
+          onCancelPdfLine={() => setSelectedPdfLine(null)}
         />
 
         <EditorToolbar

@@ -5,11 +5,12 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Check, Pencil, Trash2 } from 'lucide-react';
 import {
   getCssFontFamily,
   TEXT_LINE_HEIGHT_FACTOR,
 } from '../pdf/coordinates';
+import { validateLatinText } from '../utils/latinValidation';
 import type {
   DetectedPdfLine,
   EditorTool,
@@ -42,8 +43,12 @@ interface AnnotationLayerProps {
   onDeleteAnnotation: (id: string) => void;
   detectedLines: DetectedPdfLine[];
   pdfTextEdits: PdfTextEdit[];
+  editBgColors: Record<string, string>;
   selectedPdfLineId: string | null;
   onSelectPdfLine: (line: DetectedPdfLine | null) => void;
+  onReplacePdfLine: (line: DetectedPdfLine, newText: string) => void;
+  onDeletePdfLine: (line: DetectedPdfLine) => void;
+  onCancelPdfLine: () => void;
 }
 
 type DragInteraction =
@@ -125,8 +130,12 @@ export function AnnotationLayer({
   onDeleteAnnotation,
   detectedLines,
   pdfTextEdits,
+  editBgColors,
   selectedPdfLineId,
   onSelectPdfLine,
+  onReplacePdfLine,
+  onDeletePdfLine,
+  onCancelPdfLine,
 }: AnnotationLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragInteraction | null>(null);
@@ -137,6 +146,33 @@ export function AnnotationLayer({
     null
   );
   const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null);
+  const [draftLineText, setDraftLineText] = useState('');
+  const inlineInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedPdfLine =
+    selectedPdfLineId
+      ? (detectedLines.find((l) => l.id === selectedPdfLineId) ?? null)
+      : null;
+  const selectedPdfLineEdit =
+    selectedPdfLine
+      ? (pdfTextEdits.find((e) => e.lineId === selectedPdfLine.id) ?? null)
+      : null;
+
+  useEffect(() => {
+    if (!selectedPdfLine) {
+      setDraftLineText('');
+      return;
+    }
+    setDraftLineText(
+      selectedPdfLineEdit?.action === 'replace'
+        ? selectedPdfLineEdit.replacementText
+        : selectedPdfLine.text
+    );
+    requestAnimationFrame(() => {
+      inlineInputRef.current?.focus();
+      inlineInputRef.current?.select();
+    });
+  }, [selectedPdfLine?.id, selectedPdfLineEdit?.action, selectedPdfLineEdit?.replacementText]);
 
   useEffect(() => {
     if (!editingTextId || !textareaEl) return;
@@ -450,7 +486,59 @@ export function AnnotationLayer({
       className={`absolute inset-0 z-10 select-none ${cursorClass}`}
       data-annotation-layer={page.pageNumber}
     >
-      {/* Existing PDF text lines (clickable when Edit text tool is active) */}
+      {/* Immediate WYSIWYG preview of applied PDF text edits (delete / replace) */}
+      {pdfTextEdits
+        .filter((e) => e.pageNumber === page.pageNumber)
+        .map((edit) => {
+          const line = edit.originalLine;
+          const bgHex = editBgColors[line.id] ?? '#ffffff';
+          const maskLeft = line.x * displayWidth;
+          const maskTop = line.y * displayHeight;
+          const maskW = Math.max(4, line.width * displayWidth);
+          const maskH = Math.max(4, line.height * displayHeight);
+
+          return (
+            <div
+              key={edit.id}
+              data-pdf-edit-preview={line.id}
+              data-pdf-edit-action={edit.action}
+              className="pointer-events-none absolute inset-0"
+            >
+              {/* Mask the original rendered PDF glyphs with sampled background fill */}
+              <div
+                style={{
+                  left: `${Math.max(0, maskLeft - 1)}px`,
+                  top: `${Math.max(0, maskTop - 1)}px`,
+                  width: `${maskW + 2}px`,
+                  height: `${maskH + 2}px`,
+                  backgroundColor: bgHex,
+                }}
+                className="absolute"
+              />
+              {edit.action === 'replace' && (
+                <span
+                  style={{
+                    left: `${line.baselineVx * scale}px`,
+                    top: `${line.baselineVy * scale}px`,
+                    transformOrigin: '0 0',
+                    transform: `rotate(${-(line.angleDeg ?? 0)}deg) translateY(-0.82em)`,
+                    fontFamily: getCssFontFamily(line.fontFamily),
+                    fontWeight: line.bold ? 700 : 400,
+                    fontStyle: line.italic ? 'italic' : 'normal',
+                    fontSize: `${line.fontSizePt * scale}px`,
+                    lineHeight: 1,
+                    color: line.color,
+                  }}
+                  className="absolute whitespace-nowrap select-none"
+                >
+                  {edit.replacementText}
+                </span>
+              )}
+            </div>
+          );
+        })}
+
+      {/* Existing PDF text lines (non-overlapping click targets when Edit text tool is active) */}
       {(activeTool === 'edit-text' ? detectedLines : []).map((line) => {
         const edit = pdfTextEdits.find((e) => e.lineId === line.id);
         const isLineSelected = selectedPdfLineId === line.id;
@@ -467,67 +555,104 @@ export function AnnotationLayer({
             style={{
               left: `${line.x * displayWidth}px`,
               top: `${line.y * displayHeight}px`,
-              width: `${Math.max(16, line.width * displayWidth)}px`,
-              height: `${Math.max(14, line.height * displayHeight)}px`,
+              width: `${Math.max(4, line.width * displayWidth)}px`,
+              height: `${Math.max(4, line.height * displayHeight)}px`,
             }}
-            className={`absolute cursor-pointer rounded-[2px] text-left transition ${
-              edit?.action === 'delete'
-                ? 'bg-red-500/20 ring-2 ring-red-600'
-                : edit?.action === 'replace'
-                  ? 'bg-emerald-500/20 ring-2 ring-emerald-600'
-                  : isLineSelected
-                    ? 'bg-[#FFC233]/25 ring-2 ring-[#FFC233]'
-                    : 'bg-[#2B2A6F]/[0.04] ring-1 ring-[#2B2A6F]/25 hover:bg-[#FFC233]/20 hover:ring-[#2B2A6F]/70'
+            className={`absolute z-10 cursor-pointer rounded-[2px] text-left transition ${
+              isLineSelected
+                ? 'bg-[#FFC233]/25 ring-2 ring-[#FFC233]'
+                : edit?.action === 'delete'
+                  ? 'ring-1 ring-dashed ring-red-500/70 hover:bg-red-500/10'
+                  : edit?.action === 'replace'
+                    ? 'ring-1 ring-emerald-600/60 hover:bg-emerald-500/10'
+                    : 'bg-[#2B2A6F]/[0.03] ring-1 ring-[#2B2A6F]/20 hover:bg-[#FFC233]/20 hover:ring-[#2B2A6F]/70'
             }`}
-          >
-            {edit && (
-              <span
-                className={`pointer-events-none absolute -top-5 left-0 rounded px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow ${
-                  edit.action === 'delete' ? 'bg-red-600' : 'bg-emerald-700'
-                }`}
-              >
-                {edit.action === 'delete'
-                  ? 'Delete on export'
-                  : `→ ${edit.replacementText}`}
-              </span>
-            )}
-          </button>
+          />
         );
       })}
 
-      {/* Show markers for edited PDF lines even when switched back to Select */}
-      {activeTool !== 'edit-text' &&
-        pdfTextEdits
-          .filter((e) => e.pageNumber === page.pageNumber)
-          .map((edit) => {
-            const line = edit.originalLine;
-            return (
-              <div
-                key={edit.id}
-                style={{
-                  left: `${line.x * displayWidth}px`,
-                  top: `${line.y * displayHeight}px`,
-                  width: `${Math.max(16, line.width * displayWidth)}px`,
-                  height: `${Math.max(14, line.height * displayHeight)}px`,
-                }}
-                className={`pointer-events-none absolute rounded-[2px] ${
-                  edit.action === 'delete'
-                    ? 'bg-red-500/15 ring-1 ring-red-600'
-                    : 'bg-emerald-500/15 ring-1 ring-emerald-600'
-                }`}
-              >
-                <span
-                  className={`absolute -top-5 left-0 rounded px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow ${
-                    edit.action === 'delete' ? 'bg-red-600' : 'bg-emerald-700'
-                  }`}
+      {/* Inline floating editor positioned right next to the selected PDF text line */}
+      {activeTool === 'edit-text' &&
+        selectedPdfLine &&
+        (() => {
+          const validation =
+            draftLineText.length > 0
+              ? validateLatinText(draftLineText)
+              : { valid: true, message: null };
+          const canApply = validation.valid && draftLineText.trim().length > 0;
+          const popupWidth = Math.min(360, Math.max(220, displayWidth - 8));
+          const leftPx = clamp(
+            selectedPdfLine.x * displayWidth,
+            4,
+            Math.max(4, displayWidth - popupWidth - 4)
+          );
+          const placeAbove = selectedPdfLine.y > 0.72;
+          const anchorTop = placeAbove
+            ? Math.max(4, selectedPdfLine.y * displayHeight - 54)
+            : Math.min(
+                Math.max(4, displayHeight - 54),
+                (selectedPdfLine.y + selectedPdfLine.height) * displayHeight + 6
+              );
+
+          return (
+            <div
+              data-inline-line-editor={selectedPdfLine.id}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                left: `${leftPx}px`,
+                top: `${anchorTop}px`,
+                width: `${popupWidth}px`,
+              }}
+              className="absolute z-30 rounded-xl border border-[#D4D3EC] bg-white p-2 shadow-[0_10px_28px_rgba(20,19,46,0.22)] dark:border-[#343269] dark:bg-[#1B193D]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  ref={inlineInputRef}
+                  type="text"
+                  aria-label="Edit existing PDF line"
+                  value={draftLineText}
+                  onChange={(e) => setDraftLineText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && canApply) {
+                      e.preventDefault();
+                      onReplacePdfLine(selectedPdfLine, draftLineText);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      onCancelPdfLine();
+                    }
+                  }}
+                  className="min-h-9 min-w-[120px] flex-1 rounded-lg border border-[#D4D3EC] bg-white px-2.5 text-xs font-medium text-[#14132E] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
+                />
+                <button
+                  type="button"
+                  disabled={!canApply}
+                  onClick={() => onReplacePdfLine(selectedPdfLine, draftLineText)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#FFC233] px-2.5 text-xs font-bold text-[#14132E] transition-colors hover:bg-[#FFD05C] disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  {edit.action === 'delete'
-                    ? 'Delete on export'
-                    : `→ ${edit.replacementText}`}
-                </span>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Apply</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeletePdfLine(selectedPdfLine)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-2.5 text-xs font-semibold text-[#912018] hover:bg-[#FEE4E2] dark:border-[#F97066]/40 dark:bg-[#2C1628] dark:text-[#FDA29B]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete line</span>
+                </button>
               </div>
-            );
-          })}
+              {!validation.valid && validation.message && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-[11px] font-medium text-[#B42318] dark:text-[#FDA29B]"
+                >
+                  {validation.message}
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
       {annotations.map((ann) => {
         const isSelected = selectedId === ann.id;

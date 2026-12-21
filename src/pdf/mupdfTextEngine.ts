@@ -1,5 +1,4 @@
 import type { DetectedPdfLine, PdfTextEdit, TextFontFamily } from '../types/annotations';
-import { TEXT_BASELINE_OFFSET_FACTOR } from './coordinates';
 
 export type MuPdfQuad = [number, number, number, number, number, number, number, number];
 
@@ -350,23 +349,17 @@ export async function detectPageTextLinesWithMuPdf(
         const visH = Math.max(1, bounds[3] - bounds[1]);
         const baselineVx = firstVisible.origin[0] - bounds[0];
         const baselineVy = firstVisible.origin[1] - bounds[1];
-        const topPt =
-          angleDeg === 0
-            ? Math.min(by0 - bounds[1], baselineVy - avgSize * TEXT_BASELINE_OFFSET_FACTOR)
-            : by0 - bounds[1];
-        const heightPt =
-          angleDeg === 0
-            ? Math.max(avgSize * 1.15, by1 - by0)
-            : Math.max(8, by1 - by0);
+        const widthPt = Math.max(4, bx1 - bx0);
+        const heightPt = Math.max(4, by1 - by0);
 
         detected.push({
           id: `line-${pageNumber}-${counter++}`,
           pageNumber,
           text,
           x: Math.max(0, Math.min(1, (bx0 - bounds[0]) / visW)),
-          y: Math.max(0, Math.min(1, topPt / visH)),
-          width: Math.max(0.01, Math.min(1, Math.max(8, bx1 - bx0) / visW)),
-          height: Math.max(0.01, Math.min(1, heightPt / visH)),
+          y: Math.max(0, Math.min(1, (by0 - bounds[1]) / visH)),
+          width: Math.max(0.004, Math.min(1, widthPt / visW)),
+          height: Math.max(0.004, Math.min(1, heightPt / visH)),
           baselineVx,
           baselineVy,
           fontSizePt: avgSize,
@@ -381,9 +374,50 @@ export async function detectPageTextLinesWithMuPdf(
       }
     }
 
+    deoverlapLineBoxes(detected);
     return detected;
   } finally {
     doc.destroy();
+  }
+}
+
+/**
+ * Splits any overlapping clickable line rectangles at their midpoint so tightly
+ * spaced lines (or adjacent vertical margin columns) do not steal each other's clicks.
+ */
+export function deoverlapLineBoxes(lines: DetectedPdfLine[]): void {
+  const MIN_SIZE = 0.003;
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const a = lines[i];
+      const b = lines[j];
+      const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+      if (ox <= 0.0001) continue;
+      const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+      if (oy <= 0.0001) continue;
+
+      if (oy <= ox) {
+        const aTop = a.y <= b.y;
+        const upper = aTop ? a : b;
+        const lower = aTop ? b : a;
+        const midY = (Math.max(upper.y, lower.y) + Math.min(upper.y + upper.height, lower.y + lower.height)) / 2;
+        const lowerBottom = lower.y + lower.height;
+        upper.height = Math.max(MIN_SIZE, midY - upper.y);
+        const newLowerY = Math.min(lowerBottom - MIN_SIZE, midY);
+        lower.y = newLowerY;
+        lower.height = Math.max(MIN_SIZE, lowerBottom - newLowerY);
+      } else {
+        const aLeft = a.x <= b.x;
+        const left = aLeft ? a : b;
+        const right = aLeft ? b : a;
+        const midX = (Math.max(left.x, right.x) + Math.min(left.x + left.width, right.x + right.width)) / 2;
+        const rightEnd = right.x + right.width;
+        left.width = Math.max(MIN_SIZE, midX - left.x);
+        const newRightX = Math.min(rightEnd - MIN_SIZE, midX);
+        right.x = newRightX;
+        right.width = Math.max(MIN_SIZE, rightEnd - newRightX);
+      }
+    }
   }
 }
 

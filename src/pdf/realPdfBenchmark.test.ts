@@ -1,9 +1,8 @@
 /// <reference types="node" />
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { detectPageTextLines } from './textLineDetector';
 import { detectPageTextLinesWithMuPdf, getMuPdfWasmLoadMs } from './mupdfTextEngine';
 import { exportPdfWithReport } from './exporter';
 import { seedFontBytesCache } from './fonts';
@@ -31,25 +30,49 @@ function seedAllCustomFonts() {
   }
 }
 
-async function inspectExportedLines(bytes: Uint8Array, pageNum = 1): Promise<DetectedPdfLine[]> {
+interface PdfJsTextPiece {
+  str: string;
+  vx: number;
+  vy: number;
+}
+
+async function extractPdfJsPiecesFromDoc(
+  doc: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>,
+  pageNum = 1
+): Promise<PdfJsTextPiece[]> {
+  const page = await doc.getPage(pageNum);
+  const vp = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  const out: PdfJsTextPiece[] = [];
+  for (const item of tc.items) {
+    if (!('str' in item) || !item.str.trim()) continue;
+    const tx = pdfjsLib.Util.transform(vp.transform, item.transform);
+    out.push({ str: item.str, vx: tx[4], vy: tx[5] });
+  }
+  return out;
+}
+
+async function inspectExportedPieces(bytes: Uint8Array, pageNum = 1): Promise<PdfJsTextPiece[]> {
   const task = pdfjsLib.getDocument({ data: bytes.slice(), useSystemFonts: false });
   const doc = await task.promise;
   try {
-    return await detectPageTextLines(doc as never, pageNum);
+    return await extractPdfJsPiecesFromDoc(doc, pageNum);
   } finally {
     await task.destroy();
   }
 }
 
-function findAtSameSpot(
-  lines: DetectedPdfLine[],
-  target: DetectedPdfLine
-): DetectedPdfLine | undefined {
-  return lines.find(
-    (l) =>
-      Math.abs(l.baselineVy - target.baselineVy) <= Math.max(4, target.fontSizePt * 0.45) &&
-      Math.abs(l.baselineVx - target.baselineVx) <= 20
-  );
+function findPiecesAtSpot(
+  pieces: PdfJsTextPiece[],
+  target: DetectedPdfLine,
+  visW: number,
+  visH: number
+): PdfJsTextPiece[] {
+  const x0 = target.x * visW - 3;
+  const x1 = (target.x + target.width) * visW + 4;
+  const y0 = target.y * visH - 3;
+  const y1 = (target.y + target.height) * visH + 4;
+  return pieces.filter((p) => p.vx >= x0 && p.vx <= x1 && p.vy >= y0 && p.vy <= y1);
 }
 
 describe('MuPDF Spike on 6 Real PDFs', () => {
@@ -89,7 +112,7 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
         const tDetect0 = performance.now();
         const lines = await detectPageTextLinesWithMuPdf(originalBytes, 1);
         const detectMs = performance.now() - tDetect0;
-        const pdfjsOrigLines = await detectPageTextLines(pdfjsDoc as never, 1);
+        const origPieces = await extractPdfJsPiecesFromDoc(pdfjsDoc, 1);
         console.log(`\n==================== ${entry.label} (${entry.file}) ====================`);
         console.log(
           `Metadata -> Creator: ${(meta.info as Record<string, unknown>)?.Creator ?? 'n/a'} | Producer: ${(meta.info as Record<string, unknown>)?.Producer ?? 'n/a'}`
@@ -103,15 +126,23 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
           continue;
         }
 
-        const matchedLine = lines.find((l) => l.text.includes(entry.findText));
-        if (!matchedLine) {
-          console.log(
-            `FAIL TO FIND TARGET "${entry.findText}"! Sample lines:`,
-            lines.slice(0, 10).map((l) => l.text)
-          );
-          continue;
+        // Verify zero overlapping click boxes on tightly spaced lines
+        for (let i = 0; i < lines.length; i++) {
+          for (let j = i + 1; j < lines.length; j++) {
+            const a = lines[i];
+            const b = lines[j];
+            const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+            const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+            expect(
+              ox > 0.0002 && oy > 0.0002,
+              `Overlapping boxes on ${entry.file}: "${a.text}" vs "${b.text}"`
+            ).toBe(false);
+          }
         }
-        const targetLine = matchedLine;
+
+        const matchedLine = lines.find((l) => l.text.includes(entry.findText));
+        expect(matchedLine, `Expected target "${entry.findText}" in ${entry.file}`).toBeDefined();
+        const targetLine = matchedLine!;
 
         console.log(
           `Target [${targetLine.id}]: "${targetLine.text}" | vx=${targetLine.baselineVx.toFixed(1)} vy=${targetLine.baselineVy.toFixed(1)} angle=${targetLine.angleDeg ?? 0}deg matchedFont=${targetLine.fontFamily} bold=${targetLine.bold} italic=${targetLine.italic} size=${targetLine.fontSizePt}pt color=${targetLine.color} | detected="${targetLine.detectedFontName}"`
@@ -149,19 +180,20 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
         const delResult = await exportPdfWithReport(loadedDoc, [], [deleteEdit]);
         const slug = entry.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         fs.writeFileSync(path.join(OUT_DIR, `mupdf-deleted-${slug}.pdf`), delResult.bytes);
-        const delLines = await inspectExportedLines(delResult.bytes, 1);
-        const leftoverAtSpot = findAtSameSpot(delLines, targetLine);
+        const delPieces = await inspectExportedPieces(delResult.bytes, 1);
+        const leftoverAtSpot = findPiecesAtSpot(delPieces, targetLine, vp.width, vp.height);
+        expect(leftoverAtSpot).toEqual([]);
 
-        const otherPdfJsLines = pdfjsOrigLines.filter(
-          (l) => !findAtSameSpot([l], targetLine)
+        const otherPieces = origPieces.filter(
+          (p) => findPiecesAtSpot([p], targetLine, vp.width, vp.height).length === 0
         );
-        const missingNeighbors = otherPdfJsLines.filter(
-          (orig) => !delLines.some((dl) => dl.text === orig.text)
+        const missingNeighbors = otherPieces.filter(
+          (orig) => !delPieces.some((dp) => dp.str === orig.str)
         );
+        expect(missingNeighbors).toEqual([]);
 
         console.log(
-          `DELETE (MuPDF): matchedQuads=${delResult.lineRemovalReports[0]?.matchedOperators} | pdfjsLinesBefore=${pdfjsOrigLines.length} after=${delLines.length} | leftoverAtSpot=${leftoverAtSpot ? JSON.stringify(leftoverAtSpot.text) : 'NONE'} | missingNeighbors=${missingNeighbors.length}`,
-          missingNeighbors.length > 0 ? missingNeighbors.map((m) => m.text).slice(0, 3) : ''
+          `DELETE (MuPDF): matchedQuads=${delResult.lineRemovalReports[0]?.matchedOperators} | piecesBefore=${origPieces.length} after=${delPieces.length} | leftoverAtSpot=${leftoverAtSpot.length} | missingNeighbors=${missingNeighbors.length}`
         );
 
         // 2. Test REPLACE
@@ -176,16 +208,12 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
         };
         const repResult = await exportPdfWithReport(loadedDoc, [], [replaceEdit]);
         fs.writeFileSync(path.join(OUT_DIR, `mupdf-replaced-${slug}.pdf`), repResult.bytes);
-        const repLines = await inspectExportedLines(repResult.bytes, 1);
-        const atSpotAfterReplace = findAtSameSpot(repLines, targetLine);
-        const stillContainsTargetExact = repLines.some(
-          (l) =>
-            l.text.includes(targetLine.text) &&
-            !pdfjsOrigLines.some((o) => o.text === l.text && !findAtSameSpot([o], targetLine))
-        );
+        const repPieces = await inspectExportedPieces(repResult.bytes, 1);
+        const atSpotAfterReplace = findPiecesAtSpot(repPieces, targetLine, vp.width, vp.height);
+        expect(atSpotAfterReplace.map((p) => p.str).join(' ')).toContain(replacement);
 
         console.log(
-          `REPLACE (MuPDF): matchedQuads=${repResult.lineRemovalReports[0]?.matchedOperators} | textAtSpotAfterReplace=${atSpotAfterReplace ? JSON.stringify(atSpotAfterReplace.text) : 'NONE'} | stillContainsEditedTarget=${stillContainsTargetExact} | replacedColor=${atSpotAfterReplace?.color ?? 'n/a'} replacedSize=${atSpotAfterReplace?.fontSizePt ?? 'n/a'}pt`
+          `REPLACE (MuPDF): matchedQuads=${repResult.lineRemovalReports[0]?.matchedOperators} | textAtSpotAfterReplace=${JSON.stringify(atSpotAfterReplace.map((p) => p.str).join(' '))}`
         );
       } finally {
         await task.destroy();

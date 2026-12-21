@@ -37,6 +37,9 @@ interface PdfViewportProps {
   pdfTextEdits: PdfTextEdit[];
   selectedPdfLineId: string | null;
   onSelectPdfLine: (line: DetectedPdfLine | null) => void;
+  onReplacePdfLine: (line: DetectedPdfLine, newText: string) => void;
+  onDeletePdfLine: (line: DetectedPdfLine) => void;
+  onCancelPdfLine: () => void;
 }
 
 function clampScale(value: number): number {
@@ -69,6 +72,9 @@ export function PdfViewport({
   pdfTextEdits,
   selectedPdfLineId,
   onSelectPdfLine,
+  onReplacePdfLine,
+  onDeletePdfLine,
+  onCancelPdfLine,
 }: PdfViewportProps) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
@@ -215,6 +221,9 @@ export function PdfViewport({
             pdfTextEdits={pdfTextEdits}
             selectedPdfLineId={selectedPdfLineId}
             onSelectPdfLine={onSelectPdfLine}
+            onReplacePdfLine={onReplacePdfLine}
+            onDeletePdfLine={onDeletePdfLine}
+            onCancelPdfLine={onCancelPdfLine}
           />
         ))}
       </div>
