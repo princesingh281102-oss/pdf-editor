@@ -159,7 +159,7 @@ export function ThumbnailSidebar({
     return (
       <aside
         aria-label="Page thumbnails"
-        className="flex w-36 shrink-0 flex-col bg-[#F4F4FC] transition-colors lg:w-40 dark:bg-[#14132E]"
+        className="relative z-10 flex w-36 shrink-0 flex-col bg-[#F4F4FC]/65 backdrop-blur-[2px] transition-colors lg:w-40 dark:bg-[#0A091B]/45"
       >
         {listContent}
       </aside>

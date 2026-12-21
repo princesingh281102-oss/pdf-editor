@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { UniverseBackdrop } from './UniverseBackdrop';
 import type { ThemeMode } from '../utils/theme';
 
 interface DropZoneProps {
@@ -72,13 +73,15 @@ export function DropZone({
 
   return (
     <div
-      className="flex min-h-full flex-col bg-[#F4F4FC] text-[#14132E] transition-colors dark:bg-[#14132E] dark:text-[#F4F4FC]"
+      className="relative flex min-h-full flex-col overflow-hidden bg-[#F4F4FC] text-[#14132E] transition-colors dark:bg-[#14132E] dark:text-[#F4F4FC]"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      <UniverseBackdrop />
+
       {/* Header */}
-      <header className="shrink-0">
+      <header className="relative z-10 shrink-0">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
           <span className="text-lg font-extrabold tracking-tight text-[#2B2A6F] dark:text-white">
             KagazPDF
@@ -88,7 +91,7 @@ export function DropZone({
       </header>
 
       {/* Main landing area */}
-      <main className="flex flex-1 items-center">
+      <main className="relative z-10 flex flex-1 items-center">
         <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-8 sm:py-10">
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2 md:gap-12">
             {/* Left column */}
@@ -98,7 +101,7 @@ export function DropZone({
                 <br />
                 with you.
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-[#4C4B76] sm:mt-5 sm:text-base dark:text-[#C8C7E8]">
+              <p className="mt-3 text-sm leading-relaxed text-[#4C4B76] sm:mt-5 sm:text-base dark:text-[#D5D4F0]">
                 View and download right in your browser.
                 <br />
                 Free, no sign-up.

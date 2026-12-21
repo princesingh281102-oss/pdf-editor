@@ -14,3 +14,30 @@
     font-family: var(--font-sans);
   }
 }
+
+@keyframes kagaz-star-twinkle {
+  0% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.58;
+  }
+}
+
+.kagaz-star-layer-a,
+.kagaz-star-layer-b {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kagaz-star-layer-a {
+    animation: kagaz-star-twinkle 7s ease-in-out infinite alternate;
+  }
+
+  .kagaz-star-layer-b {
+    animation: kagaz-star-twinkle 11s ease-in-out 2.5s infinite alternate;
+  }
+}

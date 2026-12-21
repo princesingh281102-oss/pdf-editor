@@ -7,6 +7,7 @@ import { PdfViewport } from './components/PdfViewport';
 import { SignatureModal } from './components/SignatureModal';
 import { StatusBanner } from './components/StatusBanner';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
+import { UniverseBackdrop } from './components/UniverseBackdrop';
 import { ZoomFloatingBar } from './components/ZoomFloatingBar';
 import { exportPdfWithReport, hasEffectiveAnnotations } from './pdf/exporter';
 import { ensureFontLoaded, getFontMeta, preloadReplacementFonts } from './pdf/fonts';
@@ -641,6 +642,7 @@ export function App() {
       )}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <UniverseBackdrop />
         <ThumbnailSidebar
           pdfjsDoc={doc.pdfjsDoc}
           pages={doc.pages}
