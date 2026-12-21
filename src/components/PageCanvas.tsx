@@ -142,13 +142,19 @@ export function PageCanvas({
   const editBgColors = useMemo(() => {
     const map: Record<string, string> = {};
     const canvas = canvasRef.current;
-    if (!canvas || pagePdfTextEdits.length === 0) return map;
+    if (!canvas) return map;
     for (const edit of pagePdfTextEdits) {
       map[edit.lineId] = sampleLineBackgroundColor(canvas, edit.originalLine);
     }
+    if (selectedPdfLineId && !map[selectedPdfLineId]) {
+      const selected = detectedLines.find((l) => l.id === selectedPdfLineId);
+      if (selected) {
+        map[selected.id] = sampleLineBackgroundColor(canvas, selected);
+      }
+    }
     return map;
     // renderVersion triggers re-sampling once PDF.js finishes drawing onto canvas
-  }, [pagePdfTextEdits, renderVersion]);
+  }, [pagePdfTextEdits, selectedPdfLineId, detectedLines, renderVersion]);
 
   useEffect(() => {
     registerElement(page.pageNumber, containerRef.current);

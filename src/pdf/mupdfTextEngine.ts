@@ -291,11 +291,16 @@ export async function detectPageTextLinesWithMuPdf(
         const trimmed = seg.slice(start, end + 1);
         if (trimmed.length === 0) continue;
 
-        const text = trimmed.map((ch) => ch.c).join('');
+        const text = trimmed
+          .map((ch) => ch.c)
+          .join('')
+          .replace(/[\u200B-\u200D\uFEFF]/g, '');
         if (!text.trim()) continue;
 
         // Dominant style/color across visible chars (majority vote)
-        const visible = trimmed.filter((ch) => ch.c.trim().length > 0);
+        const visible = trimmed.filter(
+          (ch) => ch.c.replace(/[\u200B-\u200D\uFEFF]/g, '').trim().length > 0
+        );
         const firstVisible = visible[0] ?? trimmed[0];
 
         const fontCounts = new Map<string, { sample: CharSample; count: number }>();

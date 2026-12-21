@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { Check, Pencil, Trash2 } from 'lucide-react';
 import {
+  computeInPlaceLineEditorLayout,
   getCssFontFamily,
   TEXT_LINE_HEIGHT_FACTOR,
 } from '../pdf/coordinates';
@@ -147,7 +148,7 @@ export function AnnotationLayer({
   );
   const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null);
   const [draftLineText, setDraftLineText] = useState('');
-  const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const selectedPdfLine =
     selectedPdfLineId
@@ -163,14 +164,17 @@ export function AnnotationLayer({
       setDraftLineText('');
       return;
     }
-    setDraftLineText(
+    const initial =
       selectedPdfLineEdit?.action === 'replace'
         ? selectedPdfLineEdit.replacementText
-        : selectedPdfLine.text
-    );
+        : selectedPdfLine.text;
+    setDraftLineText(initial);
     requestAnimationFrame(() => {
-      inlineInputRef.current?.focus();
-      inlineInputRef.current?.select();
+      const el = inlineInputRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
     });
   }, [selectedPdfLine?.id, selectedPdfLineEdit?.action, selectedPdfLineEdit?.replacementText]);
 
@@ -560,7 +564,7 @@ export function AnnotationLayer({
             }}
             className={`absolute z-10 cursor-pointer rounded-[2px] text-left transition ${
               isLineSelected
-                ? 'bg-[#FFC233]/25 ring-2 ring-[#FFC233]'
+                ? 'pointer-events-none opacity-0'
                 : edit?.action === 'delete'
                   ? 'ring-1 ring-dashed ring-red-500/70 hover:bg-red-500/10'
                   : edit?.action === 'replace'
@@ -571,7 +575,7 @@ export function AnnotationLayer({
         );
       })}
 
-      {/* Inline floating editor positioned right next to the selected PDF text line */}
+      {/* True in-place editor directly over the selected PDF line (no separate popup) */}
       {activeTool === 'edit-text' &&
         selectedPdfLine &&
         (() => {
@@ -580,77 +584,153 @@ export function AnnotationLayer({
               ? validateLatinText(draftLineText)
               : { valid: true, message: null };
           const canApply = validation.valid && draftLineText.trim().length > 0;
-          const popupWidth = Math.min(360, Math.max(220, displayWidth - 8));
-          const leftPx = clamp(
-            selectedPdfLine.x * displayWidth,
-            4,
-            Math.max(4, displayWidth - popupWidth - 4)
+          const {
+            angleDeg,
+            startLeftPx,
+            startTopPx,
+            fontSizePx,
+            minWidthPx: origSpanPx,
+            maxWidthPx: maxFieldWidthPx,
+            buttonsBelow,
+          } = computeInPlaceLineEditorLayout(
+            selectedPdfLine,
+            scale,
+            displayWidth,
+            displayHeight
           );
-          const placeAbove = selectedPdfLine.y > 0.72;
-          const anchorTop = placeAbove
-            ? Math.max(4, selectedPdfLine.y * displayHeight - 54)
-            : Math.min(
-                Math.max(4, displayHeight - 54),
-                (selectedPdfLine.y + selectedPdfLine.height) * displayHeight + 6
-              );
+          const bgHex = editBgColors[selectedPdfLine.id] ?? '#ffffff';
+
+          const sharedFontStyle = {
+            fontFamily: getCssFontFamily(selectedPdfLine.fontFamily),
+            fontSize: `${fontSizePx}px`,
+            fontWeight: selectedPdfLine.bold ? 700 : 400,
+            fontStyle: selectedPdfLine.italic ? ('italic' as const) : ('normal' as const),
+            lineHeight: 1.15,
+            padding: '0 2px',
+          };
 
           return (
-            <div
-              data-inline-line-editor={selectedPdfLine.id}
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              style={{
-                left: `${leftPx}px`,
-                top: `${anchorTop}px`,
-                width: `${popupWidth}px`,
-              }}
-              className="absolute z-30 rounded-xl border border-[#D4D3EC] bg-white p-2 shadow-[0_10px_28px_rgba(20,19,46,0.22)] dark:border-[#343269] dark:bg-[#1B193D]"
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  ref={inlineInputRef}
-                  type="text"
-                  aria-label="Edit existing PDF line"
-                  value={draftLineText}
-                  onChange={(e) => setDraftLineText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && canApply) {
-                      e.preventDefault();
-                      onReplacePdfLine(selectedPdfLine, draftLineText);
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      onCancelPdfLine();
-                    }
-                  }}
-                  className="min-h-9 min-w-[120px] flex-1 rounded-lg border border-[#D4D3EC] bg-white px-2.5 text-xs font-medium text-[#14132E] focus-visible:outline-2 focus-visible:outline-[#2B2A6F] dark:border-[#343269] dark:bg-[#14132E] dark:text-white dark:focus-visible:outline-[#FFC233]"
-                />
-                <button
-                  type="button"
-                  disabled={!canApply}
-                  onClick={() => onReplacePdfLine(selectedPdfLine, draftLineText)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#FFC233] px-2.5 text-xs font-bold text-[#14132E] transition-colors hover:bg-[#FFD05C] disabled:cursor-not-allowed disabled:opacity-45"
+            <>
+              {/* Mask the original PDF.js pixels beneath the line being edited */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-20"
+                style={{
+                  left: `${Math.max(0, selectedPdfLine.x * displayWidth - 1)}px`,
+                  top: `${Math.max(0, selectedPdfLine.y * displayHeight - 1)}px`,
+                  width: `${Math.max(4, selectedPdfLine.width * displayWidth) + 2}px`,
+                  height: `${Math.max(4, selectedPdfLine.height * displayHeight) + 2}px`,
+                  backgroundColor: bgHex,
+                }}
+              />
+
+              <div
+                data-inline-line-editor={selectedPdfLine.id}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                  left: `${startLeftPx}px`,
+                  top: `${startTopPx}px`,
+                  transformOrigin: '0 0',
+                  transform: `rotate(${-angleDeg}deg) translateY(-0.82em)`,
+                }}
+                className="absolute z-30"
+              >
+                <div
+                  className={`inline-flex ${
+                    buttonsBelow ? 'flex-col items-end gap-1' : 'flex-row items-center gap-1'
+                  }`}
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Apply</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeletePdfLine(selectedPdfLine)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-2.5 text-xs font-semibold text-[#912018] hover:bg-[#FEE4E2] dark:border-[#F97066]/40 dark:bg-[#2C1628] dark:text-[#FDA29B]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete line</span>
-                </button>
+                  <div
+                    style={{
+                      display: 'inline-grid',
+                      minWidth: `${origSpanPx}px`,
+                      maxWidth: `${maxFieldWidthPx}px`,
+                      backgroundColor: bgHex,
+                      boxShadow: '0 0 0 1.5px #FFC233',
+                    }}
+                    className="rounded-[2px]"
+                  >
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        gridArea: '1 / 1',
+                        ...sharedFontStyle,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        visibility: 'hidden',
+                      }}
+                    >
+                      {draftLineText || ' '}
+                    </div>
+                    <textarea
+                      ref={inlineInputRef}
+                      rows={1}
+                      cols={1}
+                      aria-label="Edit existing PDF line"
+                      value={draftLineText}
+                      onChange={(e) => setDraftLineText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (canApply) onReplacePdfLine(selectedPdfLine, draftLineText);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          onCancelPdfLine();
+                        }
+                      }}
+                      style={{
+                        gridArea: '1 / 1',
+                        minWidth: 0,
+                        width: '100%',
+                        height: '100%',
+                        ...sharedFontStyle,
+                        color: selectedPdfLine.color,
+                        background: 'transparent',
+                        margin: 0,
+                        border: 0,
+                        outline: 'none',
+                        resize: 'none',
+                        overflow: 'hidden',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1 rounded bg-white/95 p-0.5 shadow-sm ring-1 ring-[#D4D3EC] dark:bg-[#1B193D]/95 dark:ring-[#343269]">
+                    <button
+                      type="button"
+                      title="Apply"
+                      aria-label="Apply"
+                      disabled={!canApply}
+                      onClick={() => onReplacePdfLine(selectedPdfLine, draftLineText)}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#FFC233] text-[#14132E] transition-colors hover:bg-[#FFD05C] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Delete line"
+                      aria-label="Delete line"
+                      onClick={() => onDeletePdfLine(selectedPdfLine)}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#FEF3F2] text-[#B42318] transition-colors hover:bg-[#FEE4E2] dark:bg-[#2C1628] dark:text-[#FDA29B]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {!validation.valid && validation.message && (
+                  <p
+                    role="alert"
+                    className="mt-1 rounded bg-[#FEF3F2] px-1.5 py-0.5 text-[11px] font-medium text-[#B42318] shadow-sm ring-1 ring-[#B42318]/30 dark:bg-[#2C1628] dark:text-[#FDA29B]"
+                  >
+                    {validation.message}
+                  </p>
+                )}
               </div>
-              {!validation.valid && validation.message && (
-                <p
-                  role="alert"
-                  className="mt-1.5 text-[11px] font-medium text-[#B42318] dark:text-[#FDA29B]"
-                >
-                  {validation.message}
-                </p>
-              )}
-            </div>
+            </>
           );
         })()}
 

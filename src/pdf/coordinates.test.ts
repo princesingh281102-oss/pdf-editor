@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeInPlaceLineEditorLayout,
   getVisualPageSize,
   parseHexColor,
   visualPointToPdfPoint,
@@ -51,5 +52,43 @@ describe('coordinates', () => {
 
     const lines = wrapTextLines('Hello world from KagazPDF', 100, (s) => s.length * 10);
     expect(lines).toEqual(['Hello', 'world from', 'KagazPDF']);
+  });
+
+  it('computes in-place line editor geometry for desktop, 360px mobile, and 90deg rotated lines', () => {
+    // Desktop: short horizontal line has field >= full line width, buttons inline on right
+    const desktop = computeInPlaceLineEditorLayout(
+      { width: 0.25, height: 0.02, baselineVx: 60, baselineVy: 100, fontSizePt: 12, angleDeg: 0 },
+      1,
+      612,
+      792
+    );
+    expect(desktop.minWidthPx).toBeCloseTo(153, 1);
+    expect(desktop.maxWidthPx).toBeGreaterThan(desktop.minWidthPx);
+    expect(desktop.buttonsBelow).toBe(false);
+    expect(desktop.startLeftPx).toBe(60);
+    expect(desktop.fontSizePx).toBe(12);
+
+    // Mobile 360px: full-width line moves Apply/Delete buttons below to avoid horizontal overflow
+    const mobile = computeInPlaceLineEditorLayout(
+      { width: 0.85, height: 0.02, baselineVx: 20, baselineVy: 80, fontSizePt: 11, angleDeg: 0 },
+      0.55,
+      336,
+      435
+    );
+    expect(mobile.minWidthPx).toBeCloseTo(285.6, 1);
+    expect(mobile.buttonsBelow).toBe(true);
+    expect(mobile.maxWidthPx).toBeGreaterThanOrEqual(mobile.minWidthPx);
+
+    // Rotated 90deg line uses visual height as baseline span and grows upward
+    const rotated = computeInPlaceLineEditorLayout(
+      { width: 0.015, height: 0.08, baselineVx: 42.7, baselineVy: 246.6, fontSizePt: 8, angleDeg: 90 },
+      1,
+      612,
+      792
+    );
+    expect(rotated.isVertical).toBe(true);
+    expect(rotated.angleDeg).toBe(90);
+    expect(rotated.minWidthPx).toBeCloseTo(0.08 * 792, 1);
+    expect(rotated.maxWidthPx).toBeGreaterThan(rotated.minWidthPx);
   });
 });

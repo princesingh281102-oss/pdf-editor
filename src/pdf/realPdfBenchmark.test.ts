@@ -83,6 +83,9 @@ describe('MuPDF Spike on 6 Real PDFs', () => {
 
     const files = [
       { label: 'Word (Microsoft Word)', file: 'word365.pdf', findText: 'Lorem ipsum dolor' },
+      { label: 'Word Resume Title', file: 'word-resume.pdf', findText: 'GAURAV CHANDAK' },
+      { label: 'Word Resume Role', file: 'word-resume.pdf', findText: 'Software Development Engineer' },
+      { label: 'Word Resume Bullet', file: 'word-resume.pdf', findText: 'O365 Groups Team' },
       { label: 'Word Table Cell', file: 'word365.pdf', findText: 'Alouette' },
       { label: 'Word Table Header (White Bold)', file: 'word365.pdf', findText: 'En-t' },
       { label: 'Google Docs', file: 'google-docs.pdf', findText: 'Beautiful is better than ugly.' },

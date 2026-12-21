@@ -199,3 +199,67 @@ export function wrapTextLines(
 
   return lines;
 }
+
+export interface InPlaceLineEditorLayout {
+  angleDeg: number;
+  isVertical: boolean;
+  startLeftPx: number;
+  startTopPx: number;
+  fontSizePx: number;
+  minWidthPx: number;
+  maxWidthPx: number;
+  buttonsBelow: boolean;
+}
+
+export function computeInPlaceLineEditorLayout(
+  line: {
+    width: number;
+    height: number;
+    baselineVx: number;
+    baselineVy: number;
+    fontSizePt: number;
+    angleDeg?: number;
+  },
+  scale: number,
+  displayWidth: number,
+  displayHeight: number
+): InPlaceLineEditorLayout {
+  const angleDeg = line.angleDeg ?? 0;
+  const isVertical = Math.abs(Math.sin((angleDeg * Math.PI) / 180)) > 0.7;
+  const minWidthPx = Math.max(
+    24,
+    isVertical ? line.height * displayHeight : line.width * displayWidth
+  );
+  const fontSizePx = Math.max(6, line.fontSizePt * scale);
+  const startLeftPx = line.baselineVx * scale;
+  const startTopPx = line.baselineVy * scale;
+
+  const BUTTONS_W = 54;
+  const isNarrowViewport = displayWidth < 400;
+  const buttonsBelow =
+    !isVertical && isNarrowViewport && startLeftPx + minWidthPx + BUTTONS_W > displayWidth;
+
+  let maxWidthPx: number;
+  if (isVertical) {
+    maxWidthPx =
+      angleDeg >= 0
+        ? Math.max(minWidthPx, startTopPx - 8)
+        : Math.max(minWidthPx, displayHeight - startTopPx - 8);
+  } else {
+    maxWidthPx = Math.max(
+      minWidthPx,
+      displayWidth - startLeftPx - (buttonsBelow ? 6 : BUTTONS_W + 6)
+    );
+  }
+
+  return {
+    angleDeg,
+    isVertical,
+    startLeftPx,
+    startTopPx,
+    fontSizePx,
+    minWidthPx,
+    maxWidthPx,
+    buttonsBelow,
+  };
+}
