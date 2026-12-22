@@ -4,6 +4,11 @@
   "version": "0.1.0",
   "description": "Free, privacy-first browser PDF editor. Zero uploads, zero tracking.",
   "license": "AGPL-3.0-or-later",
+  "homepage": "https://github.com/princesingh281102-oss/pdf-editor",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/princesingh281102-oss/pdf-editor.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

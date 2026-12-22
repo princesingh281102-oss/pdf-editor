@@ -49,7 +49,8 @@ Build with `npm run build` and deploy the `dist/` folder to any static host (Net
 
 `public/_headers` is copied into `dist/_headers` and configures the strict CSP (including `'wasm-unsafe-eval'` for MuPDF WASM) plus `Content-Type: application/wasm` for `.wasm` files.
 
-## License
+## Source Code & License
 
-Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).
-Third-party dependency and font licenses are listed in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).
+- **Repository**: https://github.com/princesingh281102-oss/pdf-editor
+- **License**: **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).
+- **Third-party notices**: Listed in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).
