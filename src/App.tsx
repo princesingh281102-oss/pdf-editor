@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { AnnotationOptionsBar } from './components/AnnotationOptionsBar';
+import { AnnotationOptionsBar, hasActiveOptionsBar } from './components/AnnotationOptionsBar';
 import { DropZone } from './components/DropZone';
 import { EditorToolbar } from './components/EditorToolbar';
 import { HeaderBar } from './components/HeaderBar';
@@ -46,11 +46,7 @@ export function App() {
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
   );
-  const [zoomMode, setZoomMode] = useState<ZoomMode>(() =>
-    typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
-      ? 'fit-page'
-      : 'fit-width'
-  );
+  const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
   const [customScale, setCustomScale] = useState(1);
   const [effectiveScale, setEffectiveScale] = useState(1);
 
@@ -300,7 +296,7 @@ export function App() {
 
         setDoc(result.document);
         setCurrentPage(1);
-        setZoomMode(isDesktop ? 'fit-page' : 'fit-width');
+        setZoomMode('fit-width');
         setCustomScale(1);
         setScrollToPageRequest(null);
 
@@ -332,7 +328,7 @@ export function App() {
         setIsLoading(false);
       }
     },
-    [isDesktop, resetHistory]
+    [resetHistory]
   );
 
   const handleZoomChange = useCallback((mode: ZoomMode, scale?: number) => {
@@ -578,6 +574,12 @@ export function App() {
     );
   }
 
+  const showOptionsStrip = hasActiveOptionsBar(
+    activeTool,
+    selectedAnnotation,
+    pendingSignature
+  );
+
   return (
     <div
       className="relative flex h-full flex-col overflow-hidden bg-[#F4F4FC] text-[#14132E] transition-colors dark:bg-[#14132E] dark:text-[#F4F4FC]"
@@ -600,29 +602,6 @@ export function App() {
         }}
         onOpenNewFile={(file) => void handleOpenFile(file)}
         onDownload={() => void handleDownload()}
-      />
-
-      <AnnotationOptionsBar
-        activeTool={activeTool}
-        selectedAnnotation={selectedAnnotation}
-        textDefaults={textDefaults}
-        pendingSignature={pendingSignature}
-        isFontLoading={isFontLoading}
-        isLoadingMuPdf={isLoadingMuPdf}
-        muPdfLoadError={muPdfLoadError}
-        selectedPdfLine={selectedPdfLine}
-        selectedPdfLineEdit={selectedPdfLineEdit}
-        currentPageHasDetectedText={
-          detectedLinesByPage[currentPage]
-            ? detectedLinesByPage[currentPage].length > 0
-            : null
-        }
-        onUpdateTextStyle={handleUpdateTextStyle}
-        onOpenSignatureModal={() => setIsSignatureModalOpen(true)}
-        onDeleteSelected={() => {
-          if (selectedId) handleDeleteAnnotation(selectedId);
-        }}
-        onRevertPdfLine={handleRevertPdfLine}
       />
 
       {bannerError && (
@@ -653,52 +632,80 @@ export function App() {
           onCloseMobile={() => setIsMobileDrawerOpen(false)}
         />
 
-        <PdfViewport
-          pdfjsDoc={doc.pdfjsDoc}
-          pages={doc.pages}
-          zoomMode={zoomMode}
-          customScale={customScale}
-          currentPage={currentPage}
-          scrollToPageRequest={scrollToPageRequest}
-          onActivePageChange={setCurrentPage}
-          onEffectiveScaleChange={setEffectiveScale}
-          annotations={annotations}
-          activeTool={activeTool}
-          selectedId={selectedId}
-          editingTextId={editingTextId}
-          textDefaults={textDefaults}
-          pendingSignature={pendingSignature}
-          onSelectAnnotation={setSelectedId}
-          onStartEditingText={setEditingTextId}
-          onAddAnnotation={handleAddAnnotation}
-          onSetTool={setActiveTool}
-          onPreviewAnnotations={replaceAnnotations}
-          onCommitSnapshot={commitFromSnapshot}
-          onDeleteAnnotation={handleDeleteAnnotation}
-          detectedLinesByPage={detectedLinesByPage}
-          pdfTextEdits={pdfTextEdits}
-          selectedPdfLineId={selectedPdfLine?.id ?? null}
-          onSelectPdfLine={setSelectedPdfLine}
-          onReplacePdfLine={handleReplacePdfLine}
-          onDeletePdfLine={handleDeletePdfLine}
-          onCancelPdfLine={() => setSelectedPdfLine(null)}
-        />
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <AnnotationOptionsBar
+            activeTool={activeTool}
+            selectedAnnotation={selectedAnnotation}
+            textDefaults={textDefaults}
+            pendingSignature={pendingSignature}
+            isFontLoading={isFontLoading}
+            isLoadingMuPdf={isLoadingMuPdf}
+            muPdfLoadError={muPdfLoadError}
+            selectedPdfLine={selectedPdfLine}
+            selectedPdfLineEdit={selectedPdfLineEdit}
+            currentPageHasDetectedText={
+              detectedLinesByPage[currentPage]
+                ? detectedLinesByPage[currentPage].length > 0
+                : null
+            }
+            onUpdateTextStyle={handleUpdateTextStyle}
+            onOpenSignatureModal={() => setIsSignatureModalOpen(true)}
+            onDeleteSelected={() => {
+              if (selectedId) handleDeleteAnnotation(selectedId);
+            }}
+            onRevertPdfLine={handleRevertPdfLine}
+          />
 
-        <EditorToolbar
-          activeTool={activeTool}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onSelectTool={handleSelectTool}
-          onUndo={undo}
-          onRedo={redo}
-        />
+          <div className="relative order-1 min-h-0 flex-1 sm:order-2">
+            <PdfViewport
+              pdfjsDoc={doc.pdfjsDoc}
+              pages={doc.pages}
+              zoomMode={zoomMode}
+              customScale={customScale}
+              currentPage={currentPage}
+              scrollToPageRequest={scrollToPageRequest}
+              onActivePageChange={setCurrentPage}
+              onEffectiveScaleChange={setEffectiveScale}
+              annotations={annotations}
+              activeTool={activeTool}
+              selectedId={selectedId}
+              editingTextId={editingTextId}
+              textDefaults={textDefaults}
+              pendingSignature={pendingSignature}
+              onSelectAnnotation={setSelectedId}
+              onStartEditingText={setEditingTextId}
+              onAddAnnotation={handleAddAnnotation}
+              onSetTool={setActiveTool}
+              onPreviewAnnotations={replaceAnnotations}
+              onCommitSnapshot={commitFromSnapshot}
+              onDeleteAnnotation={handleDeleteAnnotation}
+              detectedLinesByPage={detectedLinesByPage}
+              pdfTextEdits={pdfTextEdits}
+              selectedPdfLineId={selectedPdfLine?.id ?? null}
+              onSelectPdfLine={setSelectedPdfLine}
+              onReplacePdfLine={handleReplacePdfLine}
+              onDeletePdfLine={handleDeletePdfLine}
+              onCancelPdfLine={() => setSelectedPdfLine(null)}
+            />
 
-        <ZoomFloatingBar
-          zoomMode={zoomMode}
-          effectiveScale={effectiveScale}
-          onZoomChange={handleZoomChange}
-          onStepZoom={handleStepZoom}
-        />
+            <ZoomFloatingBar
+              zoomMode={zoomMode}
+              effectiveScale={effectiveScale}
+              onZoomChange={handleZoomChange}
+              onStepZoom={handleStepZoom}
+            />
+          </div>
+
+          <EditorToolbar
+            activeTool={activeTool}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            hasOptionsStrip={showOptionsStrip}
+            onSelectTool={handleSelectTool}
+            onUndo={undo}
+            onRedo={redo}
+          />
+        </div>
       </div>
 
       <SignatureModal

@@ -101,8 +101,8 @@ export function PdfViewport({
       const padY =
         (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
       setContainerSize({
-        width: Math.max(160, scrollRoot.clientWidth - padX - 4),
-        height: Math.max(160, scrollRoot.clientHeight - padY - 4),
+        width: Math.max(160, scrollRoot.clientWidth - padX - 8),
+        height: Math.max(160, scrollRoot.clientHeight - padY - 8),
       });
     };
 
@@ -192,10 +192,16 @@ export function PdfViewport({
   return (
     <main
       ref={setScrollRoot}
-      className="relative z-10 flex-1 overflow-auto bg-transparent px-3 pt-4 pb-36 transition-colors sm:px-8 sm:pt-6 sm:pb-24"
+      className={`relative z-10 h-full w-full flex-1 bg-transparent px-3 pt-3 pb-16 transition-colors sm:py-6 sm:pr-8 sm:pl-20 sm:pb-20 ${
+        zoomMode === 'custom' ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto'
+      }`}
       aria-label="PDF document pages"
     >
-      <div className="flex min-w-fit flex-col items-center gap-4 sm:gap-6">
+      <div
+        className={`flex flex-col items-center gap-4 sm:gap-6 ${
+          zoomMode === 'custom' ? 'min-w-fit' : 'w-full min-w-0'
+        }`}
+      >
         {pages.map((page) => (
           <PageCanvas
             key={page.id}

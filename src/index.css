@@ -27,6 +27,28 @@
   }
 }
 
+@keyframes kagaz-strip-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kagaz-strip-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .kagaz-star-layer-a,
 .kagaz-star-layer-b {
   opacity: 0.72;
@@ -39,5 +61,15 @@
 
   .kagaz-star-layer-b {
     animation: kagaz-star-twinkle 11s ease-in-out 2.5s infinite alternate;
+  }
+
+  .kagaz-options-strip-enter {
+    animation: kagaz-strip-slide-up 160ms ease-out;
+  }
+
+  @media (min-width: 640px) {
+    .kagaz-options-strip-enter {
+      animation: kagaz-strip-slide-down 160ms ease-out;
+    }
   }
 }
