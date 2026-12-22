@@ -1,0 +1,50 @@
+# Third-Party Licenses
+
+KagazPDF bundles the following open-source libraries and fonts directly into the application so all processing and rendering stay offline-capable inside your browser.
+
+## Application Runtime Dependencies
+
+| Package | Version | License | Role |
+| --- | --- | --- | --- |
+| `mupdf` | 1.28.6 | AGPL-3.0-or-later | Structured PDF text detection and content removal (WASM) |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 | PDF page parsing and canvas rendering |
+| `pdf-lib` | 1.17.1 | MIT | Client-side PDF modification and export |
+| `@pdf-lib/fontkit` | 1.1.1 | MIT | Custom TrueType font embedding in exported PDFs |
+| `@pdf-lib/standard-fonts` | 1.0.0 | MIT | PDF standard font metrics (transitive via `pdf-lib`) |
+| `@pdf-lib/upng` | 1.0.1 | MIT | PNG decoding for image/signature embedding (transitive via `pdf-lib`) |
+| `pako` | 1.0.11 | MIT AND Zlib | DEFLATE compression (transitive via `pdf-lib` / `@pdf-lib/upng`) |
+| `react` | 19.3.1 | MIT | UI framework |
+| `react-dom` | 19.3.1 | MIT | React DOM renderer |
+| `scheduler` | 0.28.0 | MIT | React cooperative scheduler (transitive via `react-dom`) |
+| `lucide-react` | 1.91.0 | ISC | Dock and UI icons (derived in part from Feather, MIT) |
+| `csstype` | 3.2.4 | MIT | TypeScript CSS definitions (transitive via `@types/react`) |
+| `tslib` | 1.14.1 | 0BSD | TypeScript runtime helpers (transitive via `pdf-lib`) |
+
+## Bundled Fonts
+
+### UI & Text-Tool Fonts (SIL Open Font License 1.1)
+
+Wrapper npm packages from `@expo-google-fonts/*` are dual-noted as `MIT AND OFL-1.1` (package wrapper under MIT; font files under SIL OFL-1.1).
+
+| Font / Package | Version | License |
+| --- | --- | --- |
+| Plus Jakarta Sans (`@fontsource/plus-jakarta-sans`) | 5.3.1 | OFL-1.1 |
+| Caveat (`@expo-google-fonts/caveat`) | 0.4.2 | MIT (wrapper) AND OFL-1.1 (font) |
+| Lato (`@expo-google-fonts/lato`) | 0.4.1 | MIT (wrapper) AND OFL-1.1 (font) |
+| Merriweather (`@expo-google-fonts/merriweather`) | 0.4.2 | MIT (wrapper) AND OFL-1.1 (font) |
+| Open Sans (`@expo-google-fonts/open-sans`) | 0.4.2 | MIT (wrapper) AND OFL-1.1 (font) |
+| Poppins (`@expo-google-fonts/poppins`) | 0.4.1 | MIT (wrapper) AND OFL-1.1 (font) |
+| Roboto (`@expo-google-fonts/roboto`) | 0.4.3 | MIT (wrapper) AND OFL-1.1 (font) |
+
+### PDF.js Bundled Standard Fallback Fonts
+
+Copied from `node_modules/pdfjs-dist/standard_fonts` into `dist/standard_fonts/` for local fallback rendering without network requests:
+
+| Font Set | License | Source / Copyright |
+| --- | --- | --- |
+| Foxit standard PDF substitute fonts (`Foxit*.pfb`) | BSD-3-Clause | Copyright 2014 PDFium Authors (`LICENSE_FOXIT`) |
+| Liberation Sans (`LiberationSans-*.ttf`) | GPL-2.0-only WITH Font-exception-2.0 | Copyright 2007-2011 Red Hat, Inc. (`LICENSE_LIBERATION`) |
+
+## Test & Build Tooling (Development Only, Not Shipped in `dist/`)
+
+`@napi-rs/canvas` (1.2.1, MIT, optional Node dependency of `pdfjs-dist` used in Vitest tests), `@tailwindcss/vite` (4.3.5, MIT), `@types/node` (26.6.12, MIT), `@types/react` (19.3.3, MIT), `@types/react-dom` (19.3.0, MIT), `@vitejs/plugin-react` (6.3.1, MIT), `tailwindcss` (4.3.5, MIT), `typescript` (7.0.2, Apache-2.0), `vite` (8.4.2, MIT), `vitest` (5.1.2, MIT).
