@@ -38,7 +38,9 @@ describe('Upload info button and shared AboutPanel', () => {
     expect(html).toContain('Free and open source (AGPL-3.0)');
     expect(html).toContain('href="https://github.com/princesingh281102-oss/pdf-editor"');
     expect(html).toContain('Source code');
+    expect(html).toContain('Third-party licenses');
     expect(html).toContain('THIRD-PARTY-LICENSES');
+    expect(html).toContain('outline-none');
     expect(html).toContain('focus-visible:');
   });
 

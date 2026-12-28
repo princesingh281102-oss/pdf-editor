@@ -58,7 +58,7 @@ export function AboutPanel({ id, onClose, className = '' }: AboutPanelProps) {
           type="button"
           onClick={onClose}
           aria-label="Close about panel"
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4C4B76] transition-colors hover:bg-[#F4F4FC] hover:text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-8 sm:min-w-8 dark:text-[#C8C7E8] dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:outline-[#FFC233]"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4C4B76] outline-none transition-colors hover:bg-[#F4F4FC] hover:text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-8 sm:min-w-8 dark:text-[#C8C7E8] dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:outline-[#FFC233]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -69,7 +69,7 @@ export function AboutPanel({ id, onClose, className = '' }: AboutPanelProps) {
           href="https://github.com/princesingh281102-oss/pdf-editor"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center justify-between rounded-lg px-2 py-1.5 font-semibold text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-9 dark:text-[#FFC233] dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
+          className="inline-flex min-h-11 items-center justify-between rounded-lg px-2 py-1.5 font-semibold text-[#2B2A6F] outline-none transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-9 dark:text-[#FFC233] dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
         >
           <span>Source code</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -79,9 +79,9 @@ export function AboutPanel({ id, onClose, className = '' }: AboutPanelProps) {
           href={`${import.meta.env.BASE_URL}THIRD-PARTY-LICENSES`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center justify-between rounded-lg px-2 py-1.5 font-semibold text-[#2B2A6F] transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-9 dark:text-[#E2E1F7] dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
+          className="inline-flex min-h-11 items-center justify-between rounded-lg px-2 py-1.5 font-semibold text-[#2B2A6F] outline-none transition-colors hover:bg-[#F4F4FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-9 dark:text-[#E2E1F7] dark:hover:bg-white/10 dark:focus-visible:outline-[#FFC233]"
         >
-          <span>THIRD-PARTY-LICENSES</span>
+          <span>Third-party licenses</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
         </a>
       </div>

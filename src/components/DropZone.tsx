@@ -104,7 +104,7 @@ export function DropZone({
                 aria-controls={aboutPanelId}
                 aria-describedby={!isAboutOpen ? aboutTooltipId : undefined}
                 title="About and source code"
-                className={`peer inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#FFC233] text-[#2B2A6F] transition-colors hover:bg-[#FFC233]/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-white dark:hover:bg-[#FFC233]/15 dark:focus-visible:outline-[#FFC233] ${
+                className={`peer inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#FFC233] text-[#2B2A6F] outline-none transition-colors hover:bg-[#FFC233]/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-white dark:hover:bg-[#FFC233]/15 dark:focus-visible:outline-[#FFC233] ${
                   isAboutOpen ? 'bg-[#FFC233]/20 dark:bg-[#FFC233]/20' : 'bg-white/70 dark:bg-transparent'
                 }`}
               >
