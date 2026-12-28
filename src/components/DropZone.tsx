@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { useCallback, useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { AlertCircle, Info, Loader2 } from 'lucide-react';
+import { AboutPanel, useAboutDismiss } from './AboutPanel';
 import { ThemeToggle } from './ThemeToggle';
 import { UniverseBackdrop } from './UniverseBackdrop';
 import type { ThemeMode } from '../utils/theme';
@@ -38,7 +39,14 @@ export function DropZone({
   onDismissError,
 }: DropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const aboutPanelId = useId();
+  const aboutTooltipId = useId();
+  const closeAbout = useCallback(() => setIsAboutOpen(false), []);
+
+  useAboutDismiss(isAboutOpen, headerRef, closeAbout);
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -81,12 +89,47 @@ export function DropZone({
       <UniverseBackdrop />
 
       {/* Header */}
-      <header className="relative z-10 shrink-0">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
+      <header ref={headerRef} className="relative z-30 shrink-0">
+        <div className="relative mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
           <span className="text-lg font-extrabold tracking-tight text-[#2B2A6F] dark:text-white">
             KagazPDF
           </span>
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <div className="flex items-center gap-2">
+            <div title="About and source code" className="group relative flex shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAboutOpen((open) => !open)}
+                aria-label="About and source code"
+                aria-expanded={isAboutOpen}
+                aria-controls={aboutPanelId}
+                aria-describedby={!isAboutOpen ? aboutTooltipId : undefined}
+                title="About and source code"
+                className={`peer inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#FFC233] text-[#2B2A6F] transition-colors hover:bg-[#FFC233]/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-white dark:hover:bg-[#FFC233]/15 dark:focus-visible:outline-[#FFC233] ${
+                  isAboutOpen ? 'bg-[#FFC233]/20 dark:bg-[#FFC233]/20' : 'bg-white/70 dark:bg-transparent'
+                }`}
+              >
+                <Info className="h-5 w-5 shrink-0" />
+              </button>
+              {!isAboutOpen && (
+                <span
+                  id={aboutTooltipId}
+                  role="tooltip"
+                  className="pointer-events-none absolute top-full right-0 z-30 mt-2 rounded-lg bg-[#14132E] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 peer-focus-visible:opacity-100 dark:border dark:border-[#343269] dark:bg-[#232152]"
+                >
+                  About and source code
+                </span>
+              )}
+            </div>
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          </div>
+
+          {isAboutOpen && (
+            <AboutPanel
+              id={aboutPanelId}
+              onClose={closeAbout}
+              className="right-4 left-4 sm:right-8 sm:left-auto sm:w-80"
+            />
+          )}
         </div>
       </header>
 
@@ -187,24 +230,6 @@ export function DropZone({
           </div>
         </div>
       </main>
-
-      {/* Footer */}
-      <footer className="relative z-10 shrink-0 px-4 py-2.5 text-center text-[12px] leading-4 text-[#6B6A94]/85 dark:text-[#9D9BC8]/75">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1">
-          <span>KagazPDF</span>
-          <span aria-hidden="true">·</span>
-          <span>AGPL-3.0</span>
-          <span aria-hidden="true">·</span>
-          <a
-            href="https://github.com/princesingh281102-oss/pdf-editor"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-current/35 underline-offset-2 transition-colors hover:text-[#2B2A6F] focus-visible:text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:hover:text-[#F4F4FC] dark:focus-visible:text-[#F4F4FC] dark:focus-visible:outline-[#FFC233]"
-          >
-            Source code
-          </a>
-        </div>
-      </footer>
     </div>
   );
 }
