@@ -34,16 +34,25 @@ export function useAboutDismiss(
 interface AboutPanelProps {
   id: string;
   onClose: () => void;
+  placement?: 'bottom' | 'top';
   className?: string;
 }
 
-export function AboutPanel({ id, onClose, className = '' }: AboutPanelProps) {
+export function AboutPanel({
+  id,
+  onClose,
+  placement = 'bottom',
+  className = '',
+}: AboutPanelProps) {
+  const positionClass =
+    placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2';
+
   return (
     <div
       id={id}
       role="dialog"
       aria-label="About KagazPDF"
-      className={`absolute top-full z-30 mt-2 rounded-2xl border border-[#DCDCF0] bg-white p-4 text-left text-xs text-[#14132E] shadow-[0_14px_34px_rgba(20,19,46,0.18)] dark:border-[#343269] dark:bg-[#19173A] dark:text-[#F4F4FC] dark:shadow-[0_14px_34px_rgba(0,0,0,0.5)] ${className}`}
+      className={`absolute z-30 rounded-2xl border border-[#DCDCF0] bg-white p-4 text-left text-xs text-[#14132E] shadow-[0_14px_34px_rgba(20,19,46,0.18)] dark:border-[#343269] dark:bg-[#19173A] dark:text-[#F4F4FC] dark:shadow-[0_14px_34px_rgba(0,0,0,0.5)] ${positionClass} ${className}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>

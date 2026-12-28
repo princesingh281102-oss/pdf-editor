@@ -39,14 +39,14 @@ export function DropZone({
   onDismissError,
 }: DropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
+  const aboutContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const aboutPanelId = useId();
   const aboutTooltipId = useId();
   const closeAbout = useCallback(() => setIsAboutOpen(false), []);
 
-  useAboutDismiss(isAboutOpen, headerRef, closeAbout);
+  useAboutDismiss(isAboutOpen, aboutContainerRef, closeAbout);
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -89,47 +89,12 @@ export function DropZone({
       <UniverseBackdrop />
 
       {/* Header */}
-      <header ref={headerRef} className="relative z-30 shrink-0">
-        <div className="relative mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
+      <header className="relative z-10 shrink-0">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-8">
           <span className="text-lg font-extrabold tracking-tight text-[#2B2A6F] dark:text-white">
             KagazPDF
           </span>
-          <div className="flex items-center gap-2">
-            <div title="About and source code" className="group relative flex shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAboutOpen((open) => !open)}
-                aria-label="About and source code"
-                aria-expanded={isAboutOpen}
-                aria-controls={aboutPanelId}
-                aria-describedby={!isAboutOpen ? aboutTooltipId : undefined}
-                title="About and source code"
-                className={`peer inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#FFC233] text-[#2B2A6F] outline-none transition-colors hover:bg-[#FFC233]/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:text-white dark:hover:bg-[#FFC233]/15 dark:focus-visible:outline-[#FFC233] ${
-                  isAboutOpen ? 'bg-[#FFC233]/20 dark:bg-[#FFC233]/20' : 'bg-white/70 dark:bg-transparent'
-                }`}
-              >
-                <Info className="h-5 w-5 shrink-0" />
-              </button>
-              {!isAboutOpen && (
-                <span
-                  id={aboutTooltipId}
-                  role="tooltip"
-                  className="pointer-events-none absolute top-full right-0 z-30 mt-2 rounded-lg bg-[#14132E] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 peer-focus-visible:opacity-100 dark:border dark:border-[#343269] dark:bg-[#232152]"
-                >
-                  About and source code
-                </span>
-              )}
-            </div>
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-          </div>
-
-          {isAboutOpen && (
-            <AboutPanel
-              id={aboutPanelId}
-              onClose={closeAbout}
-              className="right-4 left-4 sm:right-8 sm:left-auto sm:w-80"
-            />
-          )}
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
       </header>
 
@@ -230,6 +195,49 @@ export function DropZone({
           </div>
         </div>
       </main>
+
+      {/* Fixed subtle bottom-right About trigger */}
+      <div
+        ref={aboutContainerRef}
+        className="fixed right-3 bottom-3 z-30 sm:right-5 sm:bottom-5"
+      >
+        <div title="About and source code" className="group relative flex">
+          <button
+            type="button"
+            onClick={() => setIsAboutOpen((open) => !open)}
+            aria-label="About and source code"
+            aria-expanded={isAboutOpen}
+            aria-controls={aboutPanelId}
+            aria-describedby={!isAboutOpen ? aboutTooltipId : undefined}
+            title="About and source code"
+            className={`peer inline-flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-full border-0 bg-transparent outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:focus-visible:outline-[#FFC233] ${
+              isAboutOpen
+                ? 'text-[#2B2A6F]/80 dark:text-[#E2E1F7]/80'
+                : 'text-[#2B2A6F]/35 hover:text-[#2B2A6F]/80 focus-visible:text-[#2B2A6F]/80 dark:text-[#E2E1F7]/35 dark:hover:text-[#E2E1F7]/80 dark:focus-visible:text-[#E2E1F7]/80'
+            }`}
+          >
+            <Info className="h-4 w-4 shrink-0" />
+          </button>
+          {!isAboutOpen && (
+            <span
+              id={aboutTooltipId}
+              role="tooltip"
+              className="pointer-events-none absolute right-0 bottom-full z-30 mb-2 rounded-lg bg-[#14132E] px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 peer-focus-visible:opacity-100 dark:border dark:border-[#343269] dark:bg-[#232152]"
+            >
+              About and source code
+            </span>
+          )}
+        </div>
+
+        {isAboutOpen && (
+          <AboutPanel
+            id={aboutPanelId}
+            onClose={closeAbout}
+            placement="top"
+            className="right-0 w-[min(20rem,calc(100vw-1.5rem))]"
+          />
+        )}
+      </div>
     </div>
   );
 }

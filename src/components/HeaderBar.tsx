@@ -109,10 +109,10 @@ export function HeaderBar({
             aria-expanded={isAboutOpen}
             aria-controls={aboutPanelId}
             title="About KagazPDF"
-            className={`hidden min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:inline-flex sm:px-3 dark:focus-visible:outline-[#FFC233] ${
+            className={`hidden min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border-0 bg-transparent px-2 text-xs font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:inline-flex dark:focus-visible:outline-[#FFC233] ${
               isAboutOpen
-                ? 'border-[#2B2A6F]/40 bg-white text-[#2B2A6F] dark:border-[#FFC233] dark:bg-white/10 dark:text-white'
-                : 'border-[#D4D3EC] bg-white/70 text-[#4C4B76] hover:bg-white hover:text-[#2B2A6F] dark:border-[#343269] dark:bg-transparent dark:text-[#C8C7E8] dark:hover:bg-white/10 dark:hover:text-white'
+                ? 'text-[#2B2A6F]/80 dark:text-[#E2E1F7]/80'
+                : 'text-[#2B2A6F]/35 hover:text-[#2B2A6F]/80 focus-visible:text-[#2B2A6F]/80 dark:text-[#E2E1F7]/35 dark:hover:text-[#E2E1F7]/80 dark:focus-visible:text-[#E2E1F7]/80'
             }`}
           >
             <Info className="h-4 w-4 shrink-0" />
@@ -146,10 +146,13 @@ export function HeaderBar({
           aria-expanded={isAboutOpen}
           aria-controls={aboutPanelId}
           title="About"
-          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#4C4B76] transition-colors hover:bg-[#2B2A6F]/10 hover:text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:hidden dark:text-[#C8C7E8] dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:outline-[#FFC233]"
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-0 bg-transparent outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:hidden dark:focus-visible:outline-[#FFC233] ${
+            isAboutOpen
+              ? 'text-[#2B2A6F]/80 dark:text-[#E2E1F7]/80'
+              : 'text-[#2B2A6F]/35 hover:text-[#2B2A6F]/80 focus-visible:text-[#2B2A6F]/80 dark:text-[#E2E1F7]/35 dark:hover:text-[#E2E1F7]/80 dark:focus-visible:text-[#E2E1F7]/80'
+          }`}
         >
-          <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>About</span>
+          <Info className="h-4 w-4 shrink-0" />
         </button>
       </div>
 

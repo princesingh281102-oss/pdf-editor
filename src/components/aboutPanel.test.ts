@@ -5,8 +5,8 @@ import { AboutPanel } from './AboutPanel';
 import { DropZone } from './DropZone';
 import { HeaderBar } from './HeaderBar';
 
-describe('Upload info button and shared AboutPanel', () => {
-  it('renders DropZone without a visible footer and with a 44px round info button beside ThemeToggle', () => {
+describe('Subtle About triggers and shared AboutPanel', () => {
+  it('places the subtle 16px/44px info button in a fixed bottom-right corner on DropZone without a footer', () => {
     const html = renderToStaticMarkup(
       createElement(DropZone, {
         isLoading: false,
@@ -19,21 +19,30 @@ describe('Upload info button and shared AboutPanel', () => {
     );
 
     expect(html).not.toContain('<footer');
+    expect(html).toContain('fixed right-3 bottom-3');
     expect(html).toContain('aria-label="About and source code"');
     expect(html).toContain('title="About and source code"');
-    expect(html).toContain('rounded-full');
     expect(html).toContain('min-h-11 min-w-11');
+    expect(html).toContain('h-4 w-4');
+    expect(html).toContain('border-0 bg-transparent');
+    expect(html).toContain('text-[#2B2A6F]/35');
+    expect(html).toContain('hover:text-[#2B2A6F]/80');
+    expect(html).toContain('focus-visible:text-[#2B2A6F]/80');
+    expect(html).toContain('outline-none');
+    expect(html).toContain('focus-visible:outline-2');
     expect(html).toContain('About and source code');
   });
 
-  it('renders shared AboutPanel with AGPL-3.0 notice, Source code link, THIRD-PARTY-LICENSES, and focus-visible styling', () => {
+  it('renders shared AboutPanel opening upward when placement="top" for bottom-corner usage', () => {
     const html = renderToStaticMarkup(
       createElement(AboutPanel, {
         id: 'test-about',
         onClose: vi.fn(),
+        placement: 'top',
       })
     );
 
+    expect(html).toContain('bottom-full mb-2');
     expect(html).toContain('KagazPDF');
     expect(html).toContain('Free and open source (AGPL-3.0)');
     expect(html).toContain('href="https://github.com/princesingh281102-oss/pdf-editor"');
@@ -44,7 +53,7 @@ describe('Upload info button and shared AboutPanel', () => {
     expect(html).toContain('focus-visible:');
   });
 
-  it('keeps viewer HeaderBar About button intact', () => {
+  it('keeps viewer HeaderBar About button with equally subtle borderless low-contrast styling', () => {
     const html = renderToStaticMarkup(
       createElement(HeaderBar, {
         fileName: 'sample.pdf',
@@ -61,6 +70,9 @@ describe('Upload info button and shared AboutPanel', () => {
     );
 
     expect(html).toContain('aria-label="About KagazPDF"');
-    expect(html).toContain('About');
+    expect(html).toContain('border-0 bg-transparent');
+    expect(html).toContain('dark:text-[#E2E1F7]/35');
+    expect(html).toContain('dark:hover:text-[#E2E1F7]/80');
+    expect(html).toContain('dark:focus-visible:text-[#E2E1F7]/80');
   });
 });
