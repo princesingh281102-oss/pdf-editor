@@ -28,6 +28,7 @@ import caveatBoldUrl from '@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf?
 
 import fontkit from '@pdf-lib/fontkit';
 import type { TextFontFamily } from '../types/annotations';
+import { settleAll } from '../utils/browserCompat';
 
 export type FontVariantKey = 'regular' | 'bold' | 'italic' | 'boldItalic';
 
@@ -247,7 +248,7 @@ export function seedFontBytesCache(
  * can draw extended symbols (e.g. ●, •, –, —, €, ©) seamlessly.
  */
 export async function preloadReplacementFonts(): Promise<void> {
-  await Promise.allSettled([
+  await settleAll([
     ensureFontLoaded('Roboto', false, false),
     ensureFontLoaded('Roboto', true, false),
     ensureFontLoaded('Merriweather', false, false),

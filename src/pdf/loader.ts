@@ -1,5 +1,6 @@
 import { ensurePdfjsConfigured, pdfjsLib } from './pdfjsConfig';
 import { LoadedPdfDocument, PageMeta, PdfAppError, PdfWarning } from '../types/pdf';
+import { readBlobAsArrayBuffer } from '../utils/browserCompat';
 import { formatFileSize, hasPdfHeader } from '../utils/fileHelpers';
 
 const LARGE_FILE_BYTES = 50 * 1024 * 1024;
@@ -18,12 +19,13 @@ function normalizeRotation(rot: number): 0 | 90 | 180 | 270 {
   return 0;
 }
 
-function classifyPdfjsError(err: unknown): PdfAppError {
+export function classifyPdfjsError(err: unknown): PdfAppError {
   if (err instanceof PdfAppError) return err;
 
   const name = typeof err === 'object' && err !== null && 'name' in err ? String((err as { name: unknown }).name) : '';
   const message =
     typeof err === 'object' && err !== null && 'message' in err ? String((err as { message: unknown }).message) : '';
+  const combined = `${name} ${message}`;
 
   if (name === 'PasswordException' || /password/i.test(message)) {
     return new PdfAppError(
@@ -32,16 +34,30 @@ function classifyPdfjsError(err: unknown): PdfAppError {
     );
   }
 
-  if (name === 'InvalidPDFException' || name === 'MissingPDFException' || /invalid pdf/i.test(message)) {
+  if (name === 'InvalidPDFException' || name === 'MissingPDFException' || /invalid pdf|corrupt|damaged/i.test(message)) {
     return new PdfAppError(
       'CORRUPT_PDF',
       'This PDF appears to be damaged or invalid and could not be opened.'
     );
   }
 
+  if (/is not a function|getOrInsert|undefined is not an object|cannot read propert|syntaxerror|unexpected token|webassembly|bigint/i.test(combined)) {
+    return new PdfAppError(
+      'LOAD_FAILED',
+      'This browser is missing a feature needed to open the PDF. Try updating your browser or using a recent Chrome, Safari, or Firefox version.'
+    );
+  }
+
+  if (/memory|allocation|oom|rangeerror|quota/i.test(combined)) {
+    return new PdfAppError(
+      'LOAD_FAILED',
+      'Not enough browser memory to open this PDF. Try closing other tabs or opening a smaller file.'
+    );
+  }
+
   return new PdfAppError(
     'LOAD_FAILED',
-    message ? `Could not open this PDF: ${message}` : 'Could not open this PDF file.'
+    'Could not open this PDF file. Please verify it is a valid PDF or try another browser.'
   );
 }
 
@@ -63,7 +79,7 @@ export async function loadPdfFile(file: File): Promise<LoadPdfResult> {
     });
   }
 
-  const arrayBuffer = await file.arrayBuffer();
+  const arrayBuffer = await readBlobAsArrayBuffer(file);
   const originalBytes = new Uint8Array(arrayBuffer);
 
   const looksLikePdfExt = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';

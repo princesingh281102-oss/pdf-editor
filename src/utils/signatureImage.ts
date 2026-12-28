@@ -1,4 +1,5 @@
 import type { SignatureAsset } from '../types/annotations';
+import { readBlobAsArrayBuffer } from './browserCompat';
 
 function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   const base64 = dataUrl.split(',')[1] ?? '';
@@ -95,7 +96,7 @@ export async function loadSignatureImageFile(file: File): Promise<SignatureAsset
 
     // Preserve native PNG/JPG bytes when possible; convert WebP to PNG via canvas.
     if (file.type === 'image/png' || file.type === 'image/jpeg') {
-      const buffer = await file.arrayBuffer();
+      const buffer = await readBlobAsArrayBuffer(file);
       const imageBytes = new Uint8Array(buffer);
       const mimeType = file.type;
       const dataUrl = await new Promise<string>((resolve, reject) => {

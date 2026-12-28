@@ -87,6 +87,6 @@ export default defineConfig({
     exclude: ['mupdf'],
   },
   build: {
-    target: 'es2022',
+    target: 'es2020',
   },
 });

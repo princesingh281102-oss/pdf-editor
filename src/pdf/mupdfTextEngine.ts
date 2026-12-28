@@ -1,4 +1,5 @@
 import type { DetectedPdfLine, PdfTextEdit, TextFontFamily } from '../types/annotations';
+import { PdfAppError } from '../types/pdf';
 import { stripLeadingBullet } from '../utils/latinValidation';
 
 const LEADING_BULLET_CHAR_SET = new Set(['●', '•', '▪', '◦', '‣', '⁃', '∙']);
@@ -34,13 +35,80 @@ export function getMuPdfWasmLoadMs(): number | null {
   return firstWasmLoadMs;
 }
 
+/**
+ * Checks whether the current browser provides the WebAssembly + BigInt APIs
+ * required by MuPDF WASM (Chrome Android 85+, iOS Safari 15+, Firefox 78+).
+ */
+export function getMuPdfBrowserSupportError(): string | null {
+  if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') {
+    return 'Edit existing text requires WebAssembly, which this browser does not support. You can still view, add new text, sign, and download PDFs.';
+  }
+  if (
+    typeof BigInt !== 'function' ||
+    typeof BigInt64Array !== 'function' ||
+    typeof BigUint64Array !== 'function'
+  ) {
+    return 'Edit existing text requires newer browser support (BigInt / WebAssembly 64-bit). You can still view, add new text, sign, and download PDFs.';
+  }
+  return null;
+}
+
+export function classifyMuPdfLoadError(err: unknown): PdfAppError {
+  if (err instanceof PdfAppError) return err;
+
+  const name =
+    typeof err === 'object' && err !== null && 'name' in err
+      ? String((err as { name: unknown }).name)
+      : '';
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : '';
+  const combined = `${name} ${message}`;
+
+  if (
+    /CompileError|LinkError|SyntaxError|unexpected reserved word|await is only|bigint|webassembly|wasm/i.test(
+      combined
+    )
+  ) {
+    return new PdfAppError(
+      'LOAD_FAILED',
+      'This browser cannot run the existing-text editor (WebAssembly or JavaScript feature unsupported). Viewing, adding new text, signatures, and downloading still work.'
+    );
+  }
+
+  if (/memory|allocation|oom|rangeerror/i.test(combined)) {
+    return new PdfAppError(
+      'LOAD_FAILED',
+      'Not enough browser memory to start the existing-text editor on this device.'
+    );
+  }
+
+  return new PdfAppError(
+    'LOAD_FAILED',
+    'Could not load the existing-text editor. Please check your connection or try another browser.'
+  );
+}
+
 export async function loadMuPdf(): Promise<typeof import('mupdf')> {
+  const unsupported = getMuPdfBrowserSupportError();
+  if (unsupported) {
+    throw new PdfAppError('LOAD_FAILED', unsupported);
+  }
+
   if (!mupdfModulePromise) {
     const t0 = performance.now();
-    mupdfModulePromise = import('mupdf').then((mod) => {
-      firstWasmLoadMs = performance.now() - t0;
-      return mod;
-    });
+    mupdfModulePromise = import('mupdf')
+      .then((mod) => {
+        firstWasmLoadMs = performance.now() - t0;
+        return mod;
+      })
+      .catch((err) => {
+        mupdfModulePromise = null;
+        throw classifyMuPdfLoadError(err);
+      });
   }
   return mupdfModulePromise;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { subscribeMediaQueryChange } from '../utils/browserCompat';
 import {
   applyThemeToDocument,
   getStoredTheme,
@@ -20,15 +21,12 @@ export function useTheme() {
     }
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleSystemChange = (e: MediaQueryListEvent) => {
+    return subscribeMediaQueryChange(mq, (matches) => {
       // Follow device theme only if the user has not saved a manual choice.
       if (getStoredTheme() === null) {
-        setTheme(e.matches ? 'dark' : 'light');
+        setTheme(matches ? 'dark' : 'light');
       }
-    };
-
-    mq.addEventListener('change', handleSystemChange);
-    return () => mq.removeEventListener('change', handleSystemChange);
+    });
   }, []);
 
   const toggleTheme = useCallback(() => {

@@ -9,7 +9,11 @@ import type {
   SignatureAsset,
   TextStyleConfig,
 } from '../types/annotations';
-import { renderPdfPage, type ActiveRenderHandle } from '../pdf/renderer';
+import {
+  formatPdfRenderError,
+  renderPdfPage,
+  type ActiveRenderHandle,
+} from '../pdf/renderer';
 import { AnnotationLayer } from './AnnotationLayer';
 
 interface PageCanvasProps {
@@ -206,8 +210,7 @@ export function PageCanvas({
       })
       .catch((err) => {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : 'Page render failed';
-        setRenderError(msg);
+        setRenderError(formatPdfRenderError(err, page.pageNumber));
       });
 
     return () => {
@@ -257,8 +260,11 @@ export function PageCanvas({
         onCancelPdfLine={onCancelPdfLine}
       />
       {renderError && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-red-50/90 p-4 text-center text-xs text-red-800">
-          Failed to render page {page.pageNumber}: {renderError}
+        <div
+          role="alert"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 bg-red-50/95 p-5 text-center text-xs leading-relaxed font-medium text-[#7A271A]"
+        >
+          <span>{renderError}</span>
         </div>
       )}
     </div>

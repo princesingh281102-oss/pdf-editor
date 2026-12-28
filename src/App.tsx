@@ -15,6 +15,7 @@ import { loadPdfFile } from './pdf/loader';
 import { detectPageTextLinesWithMuPdf } from './pdf/mupdfTextEngine';
 import { useHistory } from './state/useHistory';
 import { useTheme } from './state/useTheme';
+import { subscribeMediaQueryChange } from './utils/browserCompat';
 import { preserveLeadingBullet } from './utils/latinValidation';
 import {
   DEFAULT_TEXT_STYLE,
@@ -153,9 +154,9 @@ export function App() {
       .catch((err) => {
         if (cancelled) return;
         const msg =
-          err instanceof Error && err.message
-            ? `Failed to load text editor: ${err.message}`
-            : 'Failed to load the MuPDF text editor. Please reload and try again.';
+          err instanceof PdfAppError
+            ? err.message
+            : 'Could not load the existing-text editor. Please try again or use a newer browser.';
         setMuPdfLoadError(msg);
         setBannerError(msg);
       })
@@ -184,14 +185,12 @@ export function App() {
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
-    const onChange = (e: MediaQueryListEvent) => {
-      setIsDesktop(e.matches);
-      if (e.matches) {
+    return subscribeMediaQueryChange(mq, (matches) => {
+      setIsDesktop(matches);
+      if (matches) {
         setIsMobileDrawerOpen(false);
       }
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    });
   }, []);
 
   const [isDraggingOverEditor, setIsDraggingOverEditor] = useState(false);

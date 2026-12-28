@@ -12,6 +12,7 @@ import type {
   TextFontFamily,
 } from '../types/annotations';
 import { LoadedPdfDocument, PdfAppError } from '../types/pdf';
+import { settleAll } from '../utils/browserCompat';
 import {
   isWinAnsiText,
   preserveLeadingBullet,
@@ -132,7 +133,7 @@ export async function exportPdfWithReport(
 
       if (!isWinAnsiText(textToValidate)) {
         const ttfFamily = getFallbackTrueTypeFamily(line.fontFamily);
-        await Promise.allSettled([
+        await settleAll([
           ensureFontLoaded(ttfFamily, line.bold, line.italic),
           ensureFontLoaded(
             ttfFamily === 'Merriweather' ? 'Roboto' : 'Merriweather',
