@@ -76,12 +76,40 @@ function localPdfStandardFontsPlugin(): Plugin {
   };
 }
 
+function thirdPartyLicensesPlugin(): Plugin {
+  const rootDir = path.dirname(fileURLToPath(import.meta.url));
+  const licensesPath = path.join(rootDir, 'THIRD-PARTY-LICENSES');
+
+  return {
+    name: 'third-party-licenses-asset',
+    configureServer(server) {
+      server.middlewares.use('/THIRD-PARTY-LICENSES', (_req, res, next) => {
+        if (!fs.existsSync(licensesPath)) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        fs.createReadStream(licensesPath).pipe(res);
+      });
+    },
+    generateBundle() {
+      if (!fs.existsSync(licensesPath)) return;
+      this.emitFile({
+        type: 'asset',
+        fileName: 'THIRD-PARTY-LICENSES',
+        source: fs.readFileSync(licensesPath),
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     productionCspPlugin(),
     localPdfStandardFontsPlugin(),
+    thirdPartyLicensesPlugin(),
   ],
   optimizeDeps: {
     exclude: ['mupdf'],

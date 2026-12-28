@@ -189,20 +189,20 @@ export function DropZone({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 shrink-0 px-4 py-3 text-xs text-[#4C4B76] sm:px-8 sm:py-4 dark:text-[#C8C7E8]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          <span>KagazPDF · Free, in-browser PDF editor</span>
-          <div className="flex items-center gap-4">
-            <span>AGPL-3.0</span>
-            <a
-              href="https://github.com/princesingh281102-oss/pdf-editor"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center font-semibold text-[#2B2A6F] underline decoration-[#2B2A6F]/35 underline-offset-4 transition-colors hover:decoration-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] sm:min-h-0 dark:text-[#FFC233] dark:decoration-[#FFC233]/40 dark:hover:decoration-[#FFC233] dark:focus-visible:outline-[#FFC233]"
-            >
-              Source code
-            </a>
-          </div>
+      <footer className="relative z-10 shrink-0 px-4 py-2.5 text-center text-[12px] leading-4 text-[#6B6A94]/85 dark:text-[#9D9BC8]/75">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          <span>KagazPDF</span>
+          <span aria-hidden="true">·</span>
+          <span>AGPL-3.0</span>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/princesingh281102-oss/pdf-editor"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-current/35 underline-offset-2 transition-colors hover:text-[#2B2A6F] focus-visible:text-[#2B2A6F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B2A6F] dark:hover:text-[#F4F4FC] dark:focus-visible:text-[#F4F4FC] dark:focus-visible:outline-[#FFC233]"
+          >
+            Source code
+          </a>
         </div>
       </footer>
     </div>

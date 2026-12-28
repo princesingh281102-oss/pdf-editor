@@ -8,3 +8,6 @@
 
 /assets/*.wasm
   Content-Type: application/wasm
+
+/THIRD-PARTY-LICENSES
+  Content-Type: text/plain; charset=utf-8
